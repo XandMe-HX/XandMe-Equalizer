@@ -75,7 +75,8 @@ struct Stream final : AudioIODeviceCallback {
     Pipe<Block,24> scope;
     Config cfg;
     std::atomic<float> input{0},output{0};
-    std::atomic<unsigned> blocks{0},late{0};
+    std::atomic<unsigned> blocks{0},late{0},gaps{0};
+    std::chrono::steady_clock::time_point lastCallback{};
     std::atomic<bool> bad{false},visible{true};
     int fill=0,index=0;
     Block raw{},result{};
@@ -89,7 +90,7 @@ struct Stream final : AudioIODeviceCallback {
         closeDevice(io);closeDevice(monitor);listen.reset();
         if(clip.state!=Clip::Idle) clip.state=clip.length>0?Clip::Ready:Clip::Idle;
         commands.clear();scope.clear();input=0;output=0;bad=false;
-        raw.fill(0);result.fill(0);index=fill=0;dsp.reset();
+        raw.fill(0);result.fill(0);index=fill=0;dsp.reset();lastCallback={};
     }
     String start(const Config& c) {
         stop();cfg=c;
@@ -144,6 +145,9 @@ struct Stream final : AudioIODeviceCallback {
     void audioDeviceIOCallbackWithContext(const float*const* in,int inputs,float*const* out,int outputs,
                  int frames,const AudioIODeviceCallbackContext&) override {
         ScopedNoDenormals guard;
+        const auto now=std::chrono::steady_clock::now();
+        if(lastCallback.time_since_epoch().count() && now-lastCallback>std::chrono::milliseconds(30))++gaps;
+        lastCallback=now;
         // Fast path for 10 ms WASAPI periods. Other sizes carry one block across calls.
         if(fill==0&&frames%N==0){
             for(int off=0;off<frames;off+=N){

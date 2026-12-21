@@ -19,7 +19,21 @@ jobs:
           persist-credentials: false
       - name: Compile, test and package
         shell: pwsh
-        run: ./scripts/build.ps1
+        run: ./scripts/build.ps1 -HostOnly
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: XandMe-Host
+          path: |
+            dist/XandMe Equalizer.exe
+            dist/ui
+            dist/*.json
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Load two JUCE VST3 examples and their editors
+        if: ${{ !cancelled() && hashFiles('dist/XandMe Equalizer.exe') != '' }}
+        shell: pwsh
+        run: ./scripts/build.ps1 -FixturesOnly
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

@@ -41,6 +41,7 @@ class Application final : public JUCEApplication {
     Theme theme;
     std::unique_ptr<Window> window;
     std::unique_ptr<Tray> tray;
+    std::unique_ptr<Measurement> bench;
 public:
     const String getApplicationName() override {return "XandMe Equalizer";}
     const String getApplicationVersion() override {return "0.1.0";}
@@ -49,6 +50,10 @@ public:
         auto args=getCommandLineParameterArray();
         LookAndFeel::setDefaultLookAndFeel(&theme);
         if(args.size()>0&&args[0]=="--quit"){setApplicationReturnValue(requestStop()?0:11);quit();return;}
+        if(args.size()==3&&(args[0]=="--measure-realtek"||args[0]=="--measure-synthetic")){
+            bench=std::make_unique<Measurement>(File(args[1].unquoted()),args[0]=="--measure-realtek",std::clamp(args[2].getIntValue(),10,1800));
+            bench->begin();return;
+        }
         if(!args.contains("--check")&&!home().createDirectory().wasOk()){setApplicationReturnValue(10);quit();return;}
         if(args.size()==3&&args[0]=="--probe") {
             auto result=probe(args[1].unquoted(),File(args[2].unquoted()));
@@ -70,7 +75,7 @@ public:
         }
     }
     void shutdown() override {
-        cleanup();tray.reset();window.reset();LookAndFeel::setDefaultLookAndFeel(nullptr);
+        cleanup();bench.reset();tray.reset();window.reset();LookAndFeel::setDefaultLookAndFeel(nullptr);
     }
 };
 }

@@ -1,0 +1,11 @@
+# Keamanan dan batas pengujian
+
+## Ruang lingkup
+
+- Build Windows x64 memakai JUCE 8.0.14, Xiph RNNoise dan model tetap. CMake memeriksa SHA-256 model. Komit GitHub untuk library dan Actions dipatok. Repo hanya berisi source aplikasi, konfigurasi, dokumentasi dan aset, tanpa rekaman, build biner, sertifikat, kunci atau token pengguna.
+- Callback bawaan menerima konfigurasi lewat antrean SPSC berkapasitas tetap. Pemrosesan per blok tidak memakai file, log, mutex, Future, atau pembuatan buffer dinamis di kode aplikasi. Satu pengujian memeriksa panggilan operator new C++ skalar. Hal ini tidak membuktikan perilaku semua fungsi C, driver Windows dan plugin. FFT dan tampilan diperbarui di thread UI.
+- Pilih plugin hanya dari sumber tepercaya. Pemindai menjalankan satu anak per kandidat dengan argumen terpisah, tenggat 15 detik, dan berkas hasil sementara per UUID di AppData. Proses anak berjalan dengan hak akun yang sama. Pemindai bukan sandbox keamanan. Plugin aktif dapat mengalokasikan memori, menunggu lock, menulis file, atau crash dalam proses host. Folder dapat berisi banyak plugin. Batas kandidat dalam antrean 512.
+- XML preset dibatasi ukuran, jumlah elemen, indeks band, identitas filter, nilai numerik dan state plugin. Deklarasi DTD ditolak. Impor tidak memilih jalur DLL, tidak menjalankan kode, dan tidak mengubah pengaturan startup. State buram VST3 baru dipakai saat pengguna membuka plugin yang ID-nya cocok. Plugin dapat menyimpan data sensitif di dalam state. Periksa sebelum berbagi preset.
+- Pengaturan berada di AppData Roaming pengguna. Autostart opsional di HKCU Run. Tidak ada layanan, scheduled task, modifikasi driver, unggahan rekaman, analitik atau pengunduh latar belakang. VB-CABLE hanya melalui tautan situs resmi.
+- Pengujian instalasi membandingkan jalur bernama dengan snapshot sebelumnya. Cakupannya file milik aplikasi, folder cache yang mungkin dibuatnya, shortcut, proses, entri uninstall, Run, dan nama tugas XandMe. Tidak mengklaim membersihkan riwayat OS atau file milik plugin. Jalankan pengujian pada runner disposable, bukan pada instalasi pribadi.
+- Untuk laporan bug privasi atau keamanan, gunakan kanal privat pemilik repo. Hindari menyertakan rekaman, kredensial, dan preset berisi data pribadi.

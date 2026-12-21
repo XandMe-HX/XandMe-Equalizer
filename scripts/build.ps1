@@ -1,3 +1,4 @@
+param([switch]$FixturesOnly,[switch]$HostOnly)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 New-Item -ItemType Directory -Path dist -Force | Out-Null
@@ -6,6 +7,7 @@ function Invoke-BuildStep {
     & $Program @Options
     if ($LASTEXITCODE -ne 0) { throw "$Program failed ($LASTEXITCODE)" }
 }
+if(!$FixturesOnly){
 Invoke-BuildStep cmake @('-S','.','-B','build','-A','x64','-DXM_DESKTOP=ON','-DXM_FIXTURES=ON')
 Invoke-BuildStep cmake @('--build','build','--config','Release','--target','core_tests','--parallel','3')
 Invoke-BuildStep ctest @('--test-dir','build','-C','Release','-V','--output-log','dist/core.log')
@@ -14,6 +16,9 @@ Copy-Item -LiteralPath build/Release/core_tests.exe -Destination dist/
 Invoke-BuildStep cmake @('--build','build','--config','Release','--target','XandMe','--parallel','3')
 $app=(Resolve-Path -LiteralPath 'build/XandMe_artefacts/Release/XandMe Equalizer.exe').Path
 Copy-Item -LiteralPath $app -Destination dist/
+} else {
+    $app=(Resolve-Path -LiteralPath 'dist/XandMe Equalizer.exe').Path
+}
 function Invoke-AppCheck([string[]]$AppArgs) {
     $info=[Diagnostics.ProcessStartInfo]::new($app)
     $info.UseShellExecute=$false
@@ -22,17 +27,26 @@ function Invoke-AppCheck([string[]]$AppArgs) {
     if(-not $process.WaitForExit(60000)) { $process.Kill($true); throw "Timeout for $AppArgs" }
     if($process.ExitCode -ne 0) { throw "App check $AppArgs returned $($process.ExitCode)" }
 }
+if(!$FixturesOnly){
 $snapshots=Join-Path $PWD 'dist\ui'
-Invoke-AppCheck @('--check',$snapshots)
-Get-Content -LiteralPath (Join-Path $snapshots 'results.txt')
+$status=$null
+try { Invoke-AppCheck @('--check',$snapshots) } catch { $status=$_;Write-Warning "$_" }
+if(Test-Path (Join-Path $snapshots 'results.txt')){Get-Content -LiteralPath (Join-Path $snapshots 'results.txt')}
 $nsis=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'NSIS\makensis.exe'
 if(!(Test-Path -LiteralPath $nsis)){$nsis=(Get-Command makensis.exe -ErrorAction Stop).Source}
 Invoke-BuildStep $nsis @('/V3','packaging\Setup.nsi')
 if ($env:GITHUB_ACTIONS -eq 'true') { & ./scripts/uninstall-test.ps1 }
+if($status){throw $status}
+}
+if($HostOnly){return}
 $report=Join-Path $PWD 'dist\plugins.txt'
+$issues=@()
 foreach($name in 'GainPlugin','NoiseGatePlugin') {
+    try {
     Invoke-BuildStep cmake @('--build','build','--config','Release','--target',($name+'_VST3'),'--parallel','3')
     $bundle=(Resolve-Path -LiteralPath "build\$($name)_artefacts\Release\VST3\$name.vst3").Path
     Invoke-AppCheck @('--verify-plugin',$bundle,$report)
     Get-Content -LiteralPath $report
+    } catch {$issues+="$name $_"; Write-Warning "$_"}
 }
+if($issues.Count){throw ($issues -join [Environment]::NewLine)}
