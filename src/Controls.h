@@ -42,9 +42,9 @@ struct Row final : Component {
         if(!plugin){
             auto range=ranges[id];
             String label=String(range.name);
-            if(id==Eq)label+=" • penguatan";
-            if(id==Gate||id==Comp)label+=" • ambang";
-            if(id==Agc)label+=" • target";
+            if(id==Eq)label+=" | penguatan";
+            if(id==Gate||id==Comp)label+=" | ambang";
+            if(id==Agc)label+=" | target";
             setup(amount,label,range.lo,range.hi,range.step," "+String(range.unit));
             amount.setValue(c.value[id],dontSendNotification);
             amount.setEnabled(c.enabled[id]);
@@ -104,7 +104,7 @@ struct FilterList final : Component {
 struct Left final : Component {
     ComboBox mic,output,phones,presets;
     TextButton start{"Mulai audio"},route{"Unduh VB-CABLE"},load{"Impor"},save{"Ekspor"},
-        rec{"Rekam tes 10 dtk"},a{"A · Asli"},b{"B · Hasil"};
+        rec{"Rekam tes 10 dtk"},a{"A - Asli"},b{"B - Hasil"};
     ToggleButton monitor{"Dengar langsung"};
     Left() {
         mic.setTitle("Mikrofon");output.setTitle("Keluaran virtual");phones.setTitle("Headphone monitor");presets.setTitle("Preset");

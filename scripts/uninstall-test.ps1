@@ -19,7 +19,12 @@ function Get-OwnedState {
     })
     $tasks=@(Get-ScheduledTask | Where-Object TaskName -Like 'XandMe*' | ForEach-Object TaskName)
     $paths=@(Get-Process -Name 'XandMe Equalizer' -ErrorAction SilentlyContinue | ForEach-Object Path)
-    [ordered]@{files=$files;arp=(Test-Path -LiteralPath $arp);startup=(Get-ItemPropertyValue -LiteralPath $run -Name 'XandMe Equalizer' -ErrorAction SilentlyContinue);tasks=$tasks;running=$paths}
+    $autostart=$null
+    if(Test-Path -LiteralPath $run){
+        $key=Get-Item -LiteralPath $run
+        try { $autostart=$key.GetValue('XandMe Equalizer',$null) } finally { $key.Close() }
+    }
+    [ordered]@{files=$files;arp=(Test-Path -LiteralPath $arp);startup=$autostart;tasks=$tasks;running=$paths}
 }
 function Invoke-SetupTest([string]$file,[string]$arg) {
     $p=Start-Process -FilePath $file -ArgumentList $arg -PassThru -WindowStyle Hidden
@@ -45,6 +50,10 @@ Invoke-SetupTest (Join-Path $program 'Uninstall.exe') '/S'
 for($i=0;$i -lt 25 -and (Test-Path $program);$i++){Start-Sleep -Seconds 1}
 $after=Get-OwnedState
 $after|ConvertTo-Json|Set-Content dist/after.json
-if(($before|ConvertTo-Json) -ne ($after|ConvertTo-Json)){throw 'Residual files, task, registry or process'}
+if(($before|ConvertTo-Json) -ne ($after|ConvertTo-Json)){
+    Write-Output ($before|ConvertTo-Json)
+    Write-Output ($after|ConvertTo-Json)
+    throw 'Residual files, task, registry or process'
+}
 foreach($n in 'User.vst3','Personal.xmeq'){if((Get-Content -LiteralPath (Join-Path $outside $n)) -ne 'keep'){throw 'User file changed'}}
 Write-Output 'UNINSTALL PASS - named locations, shortcut, process, task, registry and external controls'

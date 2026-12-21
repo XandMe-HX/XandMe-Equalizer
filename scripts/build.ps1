@@ -19,13 +19,13 @@ Copy-Item -LiteralPath $app -Destination dist/
 } else {
     $app=(Resolve-Path -LiteralPath 'dist/XandMe Equalizer.exe').Path
 }
-function Invoke-AppCheck([string[]]$AppArgs) {
+function Invoke-AppCheck([string[]]$AppArgs,[int]$Expected=0) {
     $info=[Diagnostics.ProcessStartInfo]::new($app)
     $info.UseShellExecute=$false
     foreach($arg in $AppArgs) { $info.ArgumentList.Add($arg) }
     $process=[Diagnostics.Process]::Start($info)
     if(-not $process.WaitForExit(60000)) { $process.Kill($true); throw "Timeout for $AppArgs" }
-    if($process.ExitCode -ne 0) { throw "App check $AppArgs returned $($process.ExitCode)" }
+    if($process.ExitCode -ne $Expected) { throw "App check $AppArgs returned $($process.ExitCode)" }
 }
 if(!$FixturesOnly){
 $snapshots=Join-Path $PWD 'dist\ui'
@@ -40,6 +40,12 @@ if($status){throw $status}
 }
 if($HostOnly){return}
 $report=Join-Path $PWD 'dist\plugins.txt'
+if($env:GITHUB_ACTIONS -eq 'true'){
+    $invalid=Join-Path $env:RUNNER_TEMP 'XandMe-bad-fixture.vst3'
+    Set-Content -LiteralPath $invalid -Value 'Deliberately not a VST3' -NoNewline
+    Invoke-AppCheck @('--verify-plugin',$invalid,$report) 24
+    Write-Output 'Rejected malformed VST3 in child process, host returned expected error.'
+}
 $issues=@()
 foreach($name in 'GainPlugin','NoiseGatePlugin') {
     try {

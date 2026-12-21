@@ -9,12 +9,24 @@ inline const Colour base{0xff10141c},rail{0xff191f2b},field{0xff242e40},ink{0xff
     mint{0xff61e6bf},line{0xff8395ab},amber{0xfff9be66},red{0xffff838b};
 }
 inline Image logo(){int size=0;const auto* ptr=logoBytes(size);return ptr?ImageCache::getFromMemory(ptr,size):Image{};}
+// Preserve the original ICO for Windows. Render the white wordmark on the sidebar colour.
+inline Image headerMark(){
+    auto src=logo();if(!src.isValid())return {};
+    Image out(Image::ARGB,src.getWidth(),src.getHeight(),true);
+    Image::BitmapData pixels(out,Image::BitmapData::writeOnly);
+    for(int y=0;y<src.getHeight();++y)for(int x=0;x<src.getWidth();++x){
+        auto c=src.getPixelAt(x,y);
+        pixels.setPixelColour(x,y,Colours::white.withAlpha(c.getBrightness()*c.getFloatAlpha()));
+    }
+    return out;
+}
 inline Font font(float size=15.f,bool bold=false){return Font(FontOptions("Segoe UI",size,bold?Font::bold:Font::plain));}
 struct Theme final : LookAndFeel_V4 {
     Theme(){
         using namespace colour;
         setDefaultSansSerifTypefaceName("Segoe UI");
         setColour(ResizableWindow::backgroundColourId,base);
+        setColour(ScrollBar::thumbColourId,line);
         setColour(Label::textColourId,ink);
         setColour(TextButton::buttonColourId,field);
         setColour(TextButton::buttonOnColourId,mint);
@@ -70,6 +82,8 @@ struct Graph final : Component {
     std::array<float,1025> levels{};
     int next=0;
     Path response;
+    std::array<float,10> handles{};
+    float dragGain=0;
     std::function<void()> selected,begin,change;
     explicit Graph(Config& c):config(c){
         setTitle("Respons EQ dan spektrum mikrofon"); setMouseCursor(MouseCursor::CrosshairCursor);
@@ -84,10 +98,14 @@ struct Graph final : Component {
         response.clear();auto a=area();if(a.isEmpty())return;
         std::array<Biquad,10> filters;
         for(int i=0;i<10;++i) filters[i].set(Eq,config.bands[i]);
-        for(int i=0;i<=int(a.getWidth());i+=2){
+        auto curve=[&](float hz){
             double db=config.value[Eq];
-            for(auto& q:filters) db+=q.dbAt(freq(a.getX()+i));
-            float y=yFor(config.active(Eq)?std::clamp(db,-15.,15.):0.);
+            for(auto& q:filters) db+=q.dbAt(hz);
+            return yFor(config.active(Eq)?std::clamp(db,-15.,15.):0.);
+        };
+        for(int i=0;i<10;++i)handles[i]=curve(config.bands[i].hz);
+        for(int i=0;i<=int(a.getWidth());i+=2){
+            float y=curve(freq(a.getX()+i));
             if(!i)response.startNewSubPath(a.getX(),y);else response.lineTo(a.getX()+i,y);
         }
         repaint();
@@ -126,7 +144,7 @@ struct Graph final : Component {
         g.setColour(mint.withAlpha(.18f));g.fillPath(spectrum);
         g.setColour(config.active(Eq)?mint:muted);g.strokePath(response,PathStrokeType(2.f));
         for(int i=0;i<10;++i){
-            auto b=config.bands[i];float x=xFor(b.hz),y=yFor(b.gain);
+            auto b=config.bands[i];float x=xFor(b.hz),y=handles[i];
             g.setColour(i==band?mint:rail);g.fillEllipse(x-5,y-5,10,10);
             g.setColour(config.active(Eq)?mint:muted);g.drawEllipse(x-5,y-5,10,10,2);
             if(i==band)g.drawEllipse(x-8,y-8,16,16,1);
@@ -136,15 +154,16 @@ struct Graph final : Component {
         float distance=1.e9f;
         for(int i=0;i<10;++i){
             auto b=config.bands[i];
-            auto d=e.position.getDistanceFrom(Point<float>(xFor(b.hz),yFor(b.gain)));
+            auto d=e.position.getDistanceFrom(Point<float>(xFor(b.hz),handles[i]));
             if(d<distance){distance=d;band=i;}
         }
-        selected();begin();repaint();
+        dragGain=config.bands[band].gain;selected();begin();repaint();
     }
     void mouseDrag(const MouseEvent& e)override{
         if(!config.active(Eq))return;
         auto& b=config.bands[band];b.hz=std::round(freq(e.position.x));
-        b.gain=std::clamp(std::round(300*(area().getCentreY()-e.position.y)/area().getHeight())*.1f,-15.f,15.f);
+        float gain=dragGain-30.f*e.getDistanceFromDragStartY()/area().getHeight();
+        b.gain=std::clamp(std::round(gain*10.f)*.1f,-15.f,15.f);
         change();
     }
 };

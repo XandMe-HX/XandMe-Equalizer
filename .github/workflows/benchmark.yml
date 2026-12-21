@@ -1,0 +1,33 @@
+name: Compare RNNoise kernels
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/benchmark.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test both kernels on the same runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach($simd in 'ON','OFF'){
+            cmake -S . -B "core-$simd" -A x64 -DXM_DESKTOP=OFF "-DXM_SIMD=$simd"
+            if($LASTEXITCODE){throw "configure $simd"}
+            cmake --build "core-$simd" --config Release --target core_tests --parallel 3
+            if($LASTEXITCODE){throw "build $simd"}
+            ctest --test-dir "core-$simd" -C Release -V
+            if($LASTEXITCODE){throw "unit $simd"}
+          }
+          foreach($simd in 'OFF','ON'){
+            Write-Output "XM_SIMD=$simd 180000 blocks on the same runner"
+            & ".\core-$simd\Release\core_tests.exe" --soak
+            if($LASTEXITCODE){throw "soak $simd"}
+          }

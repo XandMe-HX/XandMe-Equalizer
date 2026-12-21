@@ -3,6 +3,7 @@
 
 namespace xm {
 struct Panel final : Component,private Timer,private AudioIODeviceType::Listener {
+    Image mark=headerMark();
     Session session;
     Config& cfg=session.cfg;
     Stream audio;
@@ -79,13 +80,14 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         left.rec.onClick=[this]{if(audio.io)audio.clip.record();};
         left.a.onClick=[this]{play(Clip::PlayA);};left.b.onClick=[this]{play(Clip::PlayB);};
         undo.onClick=[this]{undoLast();};
-        bypass.onClick=[this]{toggle();};bypass.setTooltip("Lewati seluruh rantai • Ctrl+Alt+B");
+        bypass.onClick=[this]{toggle();};bypass.setTooltip("Lewati seluruh rantai | Ctrl+Alt+B");
         more.onClick=[this]{settings();};help.onClick=[this]{guide();};
         add.onClick=[this]{addFilter();};vst.onClick=[this]{pluginMenu();};
         if(!test&&audio.type){audio.type->addListener(this);devices();}
         else {left.output.addItem("Tes lokal",1);left.output.setSelectedId(1,dontSendNotification);}
         if(!session.guided&&session.cfg.index(Eq)>=0)left.presets.setSelectedId(1,dontSendNotification);
         say(session.cable.isEmpty()?"Tes lokal tersedia. Untuk Discord atau OBS, pilih CABLE Input.":"Siap. Klik Mulai audio.");
+        meters.info="Audio tidak aktif";
         refresh();activity();
         if(!test)startTimerHz(20);
         setSize(1120,690);
@@ -144,7 +146,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(error.isEmpty()&&audio.listen.enabled)error=audio.openMonitor();
         }else{audio.listen.enabled=false;left.monitor.setToggleState(false,dontSendNotification);}
         if(error.isNotEmpty())say(error,true);
-        else say(!wantsAudio?"Audio berhenti":session.cable.isEmpty()?"Tes lokal aktif • Suara belum dikirim ke aplikasi lain":"Aktif • Pilih CABLE Output di Discord atau OBS");
+        else say(!wantsAudio?"Audio berhenti":session.cable.isEmpty()?"Tes lokal aktif | Suara belum dikirim ke aplikasi lain":"Aktif | Pilih CABLE Output di Discord atau OBS");
         left.start.setButtonText(wantsAudio?"Hentikan audio":"Mulai audio");
         activity();
     }
@@ -183,7 +185,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(history.size()>=24)history.pop_front();
         history.push_back(session);undo.setEnabled(true);
     }
-    void toggle(){remember();cfg.bypass=!cfg.bypass;refresh();publish();say(cfg.bypass?"Bypass aktif • Suara asli":"Rantai filter aktif");}
+    void toggle(){remember();cfg.bypass=!cfg.bypass;refresh();publish();say(cfg.bypass?"Bypass aktif | Suara asli":"Rantai filter aktif");}
     bool keyPressed(const KeyPress& k)override{
         if(k.getModifiers().isCtrlDown()&&k.getKeyCode()=='Z'){undoLast();return true;}return false;
     }
@@ -209,7 +211,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     void addFilter(){
         PopupMenu menu;
         for(int i=0;i<Builtins;++i)menu.addItem(i+1,ranges[i].name,cfg.index(i)<0,cfg.index(i)>=0);
-        menu.addSeparator();menu.addItem(30,"Plugin VST3…");
+        menu.addSeparator();menu.addItem(30,"Plugin VST3...");
         menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&add),[p=self()](int id){
             if(!p||!id)return;
             if(id==30){p->pluginMenu();return;}
@@ -238,7 +240,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 }
                 bool active=p->hasVst();
                 if(active){p->audio.stop();p->storePlugins();p->reopen();}
-                if(p->session.save(f,false))p->say("Preset tersimpan • "+f.getFileName());
+                if(p->session.save(f,false))p->say("Preset tersimpan | "+f.getFileName());
                 else p->say("Gagal menyimpan. Pilih folder dokumen pribadi.",true);
             }else{
                 Session next=p->session;
@@ -246,7 +248,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 p->audio.stop();p->storePlugins();p->remember();
                 for(auto& slot:p->audio.rack.slots)slot.reset();
                 p->session=std::move(next);p->refresh();p->adjust();p->reopen();
-                p->say(p->hasVst()?"Preset dibuka. Pilih ulang VST3 tepercaya untuk memulihkan setelannya.":"Preset dibuka • "+f.getFileName());
+                p->say(p->hasVst()?"Preset dibuka. Pilih ulang VST3 tepercaya untuk memulihkan setelannya.":"Preset dibuka | "+f.getFileName());
             }
         });
     }
@@ -256,8 +258,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(scanning)m.addItem(3,"Batalkan pemindaian");
         else{
             m.addSectionHeader("Hanya pilih VST3 tepercaya");
-            m.addItem(1,"Pilih berkas .vst3…");m.addItem(2,"Pindai folder atau bundel…");
-            for(int i=0;i<int(scan.found.size());++i)m.addItem(i+10,scan.found[i].name+" • "+scan.found[i].manufacturerName);
+            m.addItem(1,"Pilih berkas .vst3...");m.addItem(2,"Pindai folder atau bundel...");
+            for(int i=0;i<int(scan.found.size());++i)m.addItem(i+10,scan.found[i].name+" | "+scan.found[i].manufacturerName);
         }
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&vst),[p=self()](int id){
             if(!p||!id)return;
@@ -274,7 +276,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             [p=self(),restore](const FileChooser& fc){
                 if(!p||fc.getResult()==File{})return;
                 p->restoreSlot=restore;
-                p->scan.start(fc.getResult());p->scanning=true;p->say("Memindai VST3 di proses terpisah…");
+                p->scan.start(fc.getResult());p->scanning=true;p->say("Memindai VST3 di proses terpisah...");
             });
     }
     void activate(const PluginDescription& d) {
@@ -323,7 +325,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         String text="CPU proses sejak dibuka   "+String(cpu(),2)+" %\nRAM saat ini   "+String(memoryMB(),1)+" MB\n";
         if(auto* d=audio.io.get()){
             int xruns=d->getXRunCount();
-            text+="Blok   "+String(audio.blocks.load())+"\nBlok ≥ 10 ms   "+String(audio.late.load())+
+            text+="Blok   "+String(audio.blocks.load())+"\nBlok >= 10 ms   "+String(audio.late.load())+
                 "\nXRun masukan   "+(xruns<0?String("N/A"):String(xruns))+
                 "\nBuffer   "+String(d->getCurrentBufferSizeSamples())+" sampel\nLatensi input / output dari driver   "+
                 String(d->getInputLatencyInSamples()/48.,1)+" / "+String(d->getOutputLatencyInSamples()/48.,1)+" ms";
@@ -336,7 +338,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(scanning&&scan.tick()){
             scanning=false;
             if(scan.found.empty())say("Tidak ada efek VST3 yang dapat digunakan. Periksa file dan arsitektur x64.",true);
-            else {say(String((int)scan.found.size())+" efek ditemukan • "+String(scan.failed)+" gagal");pluginMenu();}
+            else {say(String((int)scan.found.size())+" efek ditemukan | "+String(scan.failed)+" gagal");pluginMenu();}
         }
         if(pending)publish();
         if(++ticks>=40||listChanged){
@@ -360,7 +362,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     void paint(Graphics& g)override{
         using namespace colour;g.fillAll(base);
         g.setColour(rail);g.fillRect(0,0,split(),getHeight());
-        g.drawImageWithin(logo(),12,5,76,44,RectanglePlacement::centred|RectanglePlacement::fillDestination);
+        g.drawImageWithin(mark,12,5,76,44,RectanglePlacement::centred);
         title(g,{98,9,145,34},"Equalizer",20,true);
         title(g,{split()+16,9,200,34},"EQ parametrik",20,true);
         title(g,{split()+16,add.getY()-1,200,32},"Rantai filter",17,true);
@@ -369,11 +371,16 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         int w=getWidth(),h=getHeight(),x=split()+16,r=w-16,width=r-x;
         int top=54,bottom=h-52;
         meters.setBounds(0,bottom,w,52);
-        sidebar.setBounds(0,top,split(),bottom-top);
-        left.setSize(split()-(sidebar.getHeight()<542?10:0),542);
+        const int available=bottom-top;
+        int sideHeight=available;
+        if(available<525)sideHeight=available>=425?425:available>=380?380:available>=317?317:271;
+        sidebar.setBounds(0,top,split(),sideHeight);
+        left.setSize(split()-(sidebar.getHeight()<525?10:0),525);
         auto head=Rectangle<int>(x,11,width,30);
         for(auto* b:{&help,&more,&bypass,&undo})b->setBounds(head.removeFromRight(w<930?94:104).reduced(3,0));
-        int graphH=std::clamp(int((bottom-top)*.4),112,330);
+        const int desired=std::clamp(int(available*.4),112,330);
+        const int rows=std::max(1,(available-desired-108)/38);
+        const int graphH=available-108-rows*38;
         plot.setBounds(x,top,width,graphH);
         auto knobs=Rectangle<int>(x,plot.getBottom()+6,width,28);
         band.setBounds(knobs.removeFromLeft(94));knobs.removeFromLeft(8);
@@ -381,7 +388,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         hz.setBounds(knobs.removeFromLeft(third));db.setBounds(knobs.removeFromLeft(third));q.setBounds(knobs);
         int y=knobs.getBottom()+10;
         vst.setBounds(r-90,y,90,29);add.setBounds(r-190,y,92,29);
-        filters.setBounds(x,y+34,width,std::max(40,bottom-y-64));list.setSize(width-12,std::max(38,cfg.count*38));
+        filters.setBounds(x,y+34,width,rows*38);list.setSize(width-12,std::max(38,cfg.count*38));
         status.setBounds(x,bottom-29,width,26);
     }
 };

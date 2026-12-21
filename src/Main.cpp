@@ -25,7 +25,7 @@ public:
 };
 struct Tray final : SystemTrayIconComponent {
     Window& window;
-    explicit Tray(Window& w):window(w){setIconImage(logo(),{});setIconTooltip("XandMe Equalizer • Klik untuk buka");}
+    explicit Tray(Window& w):window(w){setIconImage(logo(),{});setIconTooltip("XandMe Equalizer | Klik untuk buka");}
     void mouseUp(const MouseEvent& e)override{
         if(!e.mods.isPopupMenu()){window.restore();return;}
         PopupMenu m;m.addItem(1,"Buka XandMe");m.addItem(2,"Bypass",true,window.panel->cfg.bypass);m.addItem(3,"Keluar");

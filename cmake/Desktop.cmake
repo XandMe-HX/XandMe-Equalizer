@@ -17,6 +17,7 @@ target_link_libraries(XandMe PRIVATE rnnoise juce::juce_audio_devices
     juce::juce_audio_processors juce::juce_dsp juce::juce_gui_extra psapi)
 option(XM_FIXTURES "Build two external test-only VST3s from the pinned JUCE example sources" OFF)
 if(XM_FIXTURES)
+    set_property(DIRECTORY PROPERTY JUCE_COMPANY_WEBSITE "https://juce.com")
     foreach(name GainPlugin NoiseGatePlugin)
         juce_add_pip("${juce_SOURCE_DIR}/examples/Plugins/${name}Demo.h")
         target_compile_definitions(${name} PUBLIC JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)

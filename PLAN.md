@@ -11,3 +11,9 @@ Proyek baru Windows 11 x64. Tidak memakai berkas, DSP, atau struktur VelionMicro
 7. Kemas installer per pengguna dan uji uninstall dengan snapshot sebelum dan sesudah. Lindungi VST3, preset ekspor dan VB-CABLE. Tidak membuat scheduled task.
 8. Tinjau keamanan dan lisensi. Build Release bersih, jalankan tes, ukur CPU <5%, RAM <200 MB, latensi tambahan <50 ms, uji langsung 30 menit tanpa dropout. Jangan menyamakan simulasi dengan perangkat nyata.
 9. Verifikasi repo privat XandMe-HX/XandMe-Equalizer sebelum unggah. Simpan source, ikon dan README. Installer di Releases hanya setelah build dan pengujian terverifikasi. Catat semua bukti dan batas uji.
+
+## Penyesuaian setelah pengujian
+
+- Sinyal derau datar diredam RNNoise sehingga korelasinya tidak cukup untuk dipakai sebagai bukti latensi. Gunakan harmonik dengan frekuensi berubah, rentang pencarian 0–100 ms dan syarat korelasi minimal 0,20. Periksa bauran RNNoise 100% dan 50% terpisah. Ukur jalur ke aplikasi penerima secara terpisah saat VB-CABLE tersedia.
+- Waktu proses sebagian blok sintetis melampaui 10 ms pada laptop. Bandingkan implementasi C dan pemilihan instruksi CPU bawaan RNNoise pada runner yang sama. Gunakan pengukuran lokal dengan UI dan WASAPI untuk keputusan performa. Pertahankan C++20 dan JUCE.
+- Tes install/uninstall dijalankan pada VM Windows sekali pakai agar instalasi pribadi dan plugin tidak disentuh. Pisahkan laporan pengujian komponen dan penerimaan pada perangkat pengguna.

@@ -14,7 +14,7 @@ inline int visualCheck(File path) {
         const float scale=percent/100.f;
         ui.setSize(int(w/scale),int(h/scale)-80); // reserve logical space for the taskbar and title
         if(ui.filters.getBottom()>ui.status.getY()||ui.meters.getY()<ui.status.getBottom()
-            ||ui.plot.getBottom()>ui.db.getY()||ui.plot.getWidth()<400||ui.filters.getHeight()<38
+            ||ui.plot.getBottom()>ui.db.getY()||ui.plot.getWidth()<400||ui.filters.getHeight()%38!=0||ui.filters.getHeight()<38
             ||ui.undo.getX()<ui.split()+170||ui.hz.getWidth()<110)return 33;
         auto target=path.getChildFile(String(w)+"x"+String(h)+"-"+String(percent)+".png");
         auto image=ui.createComponentSnapshot(ui.getLocalBounds(),true,scale);
@@ -31,11 +31,32 @@ inline int visualCheck(File path) {
     a.clip.record();a.raw.fill(.123f);a.process();a.clip.record();a.process();
     if(a.clip.state!=Clip::Ready||a.clip.length!=1||a.clip.raw[0]!=a.clip.wet[0])return 40;
     a.visible=false;a.scope.clear();a.process();if(a.scope.available()!=0)return 41;
+    // The A/B path only feeds the headphone stream.
+    std::array<float,N> monitorL{},monitorR{};
+    float* monitorOut[]{monitorL.data(),monitorR.data()};
+    for(auto mode:{Clip::PlayA,Clip::PlayB}){
+        a.clip.state=mode;
+        a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
+        if(std::abs(monitorL[100]-.123f*.35f)>1.e-6f||monitorR[200]!=monitorL[200])return 44;
+        a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
+        if(a.clip.state!=Clip::Ready||monitorL[0]!=0)return 45;
+    }
+    // Exercise carryover when the WASAPI block is not a multiple of 480.
+    std::array<float,128> chunk{},bypass{};
+    const float* micIn[]{chunk.data()};
+    float* sink[]{bypass.data()};
+    a.result.fill(0);
+    for(int block=0;block<20;++block){
+        for(int i=0;i<128;++i)chunk[i]=(block*128+i+1)/4096.f;
+        a.audioDeviceIOCallbackWithContext(micIn,1,sink,1,128,{});
+        for(int i=0;i<128;++i)if(bypass[i]!=std::max(0,block*128+i+1-N)/4096.f)return 46;
+    }
+    if(a.clip.state!=Clip::Ready||a.scope.available()!=0)return 47;
     // Measure only sample delay through the internal DSP with all effects enabled.
     a.cfg.bypass=false;a.cfg.enabled.fill(true);
     // RNNoise suppresses stationary broadband noise. Excite it with gliding voiced harmonics.
     // Measure the fully wet chain and its aligned parallel path independently, after warm-up.
-    String results="Session, undo, bypass, ordering, A/B, hidden rendering, geometry OK\n";
+    String results="Session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
     bool ok=true;
     for(float mix:{100.f,50.f}){
         a.cfg.value[Denoise]=mix;
@@ -96,7 +117,7 @@ struct Measurement final : DocumentWindow, private juce::Timer {
         auto& a=ui.audio;
         ui.cfg=preset(2);ui.cfg.enabled.fill(true);ui.refresh();
         const String label=live?"Tes mikrofon Realtek tanpa rekaman":"Tes sintetis tanpa mikrofon";
-        setName(label);ui.say(label+" • Tutup untuk berhenti");
+        setName(label);ui.say(label+" | Tutup untuk berhenti");
         setVisible(true);
         if(live){
             if(!a.type){finish(53);return;}
