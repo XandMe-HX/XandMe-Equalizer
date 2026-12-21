@@ -17,3 +17,5 @@ Proyek baru Windows 11 x64. Tidak memakai berkas, DSP, atau struktur VelionMicro
 - Sinyal derau datar diredam RNNoise sehingga korelasinya tidak cukup untuk dipakai sebagai bukti latensi. Gunakan harmonik dengan frekuensi berubah, rentang pencarian 0–100 ms dan syarat korelasi minimal 0,20. Periksa bauran RNNoise 100% dan 50% terpisah. Ukur jalur ke aplikasi penerima secara terpisah saat VB-CABLE tersedia.
 - Waktu proses sebagian blok sintetis melampaui 10 ms pada laptop. Bandingkan implementasi C dan pemilihan instruksi CPU bawaan RNNoise pada runner yang sama. Gunakan pengukuran lokal dengan UI dan WASAPI untuk keputusan performa. Pertahankan C++20 dan JUCE.
 - Tes install/uninstall dijalankan pada VM Windows sekali pakai agar instalasi pribadi dan plugin tidak disentuh. Pisahkan laporan pengujian komponen dan penerimaan pada perangkat pengguna.
+
+- Pada uji 60 detik, perangkat 44,1 kHz memakai 448 sampel per periode. Buka WASAPI pada laju default yang didukung dan konversi per 441 sampel ke 480 untuk DSP, dengan riwayat interpolasi tetap. Uji akumulasi sampel dan impuls pada buffer 448. Jangan ubah format sistem.

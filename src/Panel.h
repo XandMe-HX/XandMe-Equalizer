@@ -327,8 +327,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             int xruns=d->getXRunCount();
             text+="Blok   "+String(audio.blocks.load())+"\nBlok >= 10 ms   "+String(audio.late.load())+
                 "\nXRun masukan   "+(xruns<0?String("N/A"):String(xruns))+
-                "\nBuffer   "+String(d->getCurrentBufferSizeSamples())+" sampel\nLatensi input / output dari driver   "+
-                String(d->getInputLatencyInSamples()/48.,1)+" / "+String(d->getOutputLatencyInSamples()/48.,1)+" ms";
+                "\nPerangkat   "+String(int(d->getCurrentSampleRate()))+" Hz\nBuffer   "+String(d->getCurrentBufferSizeSamples())+" sampel\nLatensi input / output dari driver   "+
+                String(d->getInputLatencyInSamples()*1000./d->getCurrentSampleRate(),1)+" / "+String(d->getOutputLatencyInSamples()*1000./d->getCurrentSampleRate(),1)+" ms";
         }else text+="Audio tidak aktif.";
         text+="\n\nAngka driver belum mencakup DSP, plugin, atau VB-CABLE.\nCtrl+Alt+B   "+String(keyOK?"Terdaftar":"Tidak tersedia");
         AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Statistik audio",text,"Tutup",this);
@@ -355,7 +355,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(!audio.visible.load())return;
         if(ticks%4==0)activity();
         plot.update(audio);meters.in=audio.input;meters.out=audio.output;
-        meters.info=audio.io?String("48 kHz    CPU ")+String(cpu(),1)+"%    "+String(int(memoryMB()))+" MB":"Audio tidak aktif";
+        meters.info=audio.io?String("DSP 48 kHz   CPU ")+String(cpu(),1)+"%    "+String(int(memoryMB()))+" MB":"Audio tidak aktif";
         meters.repaint();
     }
     int split()const{return getWidth()<1000?208:244;}

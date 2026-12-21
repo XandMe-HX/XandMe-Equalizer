@@ -64,6 +64,24 @@ struct Listener final : AudioIODeviceCallback {
 inline bool cableName(const String& s) {
     return s.containsIgnoreCase("CABLE") && (s.containsIgnoreCase("Input")||s.containsIgnoreCase("VB-Audio"));
 }
+// One 10 ms block at each rate. Keep interpolation history and the trailing
+// source sample across blocks. The interpolator's first downsample consumes 479.
+struct RateBridge {
+    WindowedSincInterpolator filter;
+    std::array<float,N+4> source{};
+    int carry=0;
+    void reset() noexcept {filter.reset();carry=0;}
+    bool convert(const Block& input,int from,Block& output,int to) noexcept {
+        if(carry<0||carry>4||from<1||from>N||to<1||to>N)return false;
+        std::copy_n(input.begin(),from,source.begin()+carry);
+        const int available=from+carry;
+        const int used=filter.process(double(from)/to,source.data(),output.data(),to,available,0);
+        carry=available-used;
+        if(carry<0||carry>4)return false;
+        for(int i=0;i<carry;++i)source[i]=source[used+i];
+        return true;
+    }
+};
 struct Stream final : AudioIODeviceCallback {
     Rack rack;
     std::unique_ptr<AudioIODeviceType> type{AudioIODeviceType::createAudioIODeviceType_WASAPI(WASAPIDeviceMode::shared)};
@@ -78,7 +96,9 @@ struct Stream final : AudioIODeviceCallback {
     std::atomic<unsigned> blocks{0},late{0},gaps{0};
     std::chrono::steady_clock::time_point lastCallback{};
     std::atomic<bool> bad{false},visible{true};
-    int fill=0,index=0;
+    int fill=0,period=N;
+    RateBridge toEngine,fromEngine;
+    Block nativeInput{},nativeOutput{};
     Block raw{},result{};
     String mic,cable,headphones;
     static_assert(std::atomic<float>::is_always_lock_free);
@@ -90,7 +110,8 @@ struct Stream final : AudioIODeviceCallback {
         closeDevice(io);closeDevice(monitor);listen.reset();
         if(clip.state!=Clip::Idle) clip.state=clip.length>0?Clip::Ready:Clip::Idle;
         commands.clear();scope.clear();input=0;output=0;bad=false;
-        raw.fill(0);result.fill(0);index=fill=0;dsp.reset();lastCallback={};
+        raw.fill(0);result.fill(0);fill=0;dsp.reset();lastCallback={};
+        nativeInput.fill(0);nativeOutput.fill(0);period=N;toEngine.reset();fromEngine.reset();
     }
     String start(const Config& c) {
         stop();cfg=c;
@@ -101,10 +122,17 @@ struct Stream final : AudioIODeviceCallback {
         if(!io)return "Perangkat terputus. Menunggu sambungan";
         BigInteger chan,outputs;chan.setBit(0);
         if(cable.isNotEmpty()){outputs.setBit(0);outputs.setBit(1);}
-        auto error=io->open(chan,outputs,rate,N);
-        if(error.isNotEmpty()||io->getCurrentSampleRate()!=rate){
+        // Shared-mode callbacks follow the system mix period. Avoid asking for
+        // 48 kHz data in a queue sized for a 44.1 kHz microphone.
+        auto error=io->open(chan,outputs,0.0,N);
+        if(error.isNotEmpty()||(io->getCurrentSampleRate()!=44100.&&io->getCurrentSampleRate()!=rate)){
+            io->close();
+            error=io->open(chan,outputs,rate,N);
+        }
+        if(error.isNotEmpty()||(io->getCurrentSampleRate()!=44100.&&io->getCurrentSampleRate()!=rate)){
             stop();return "WASAPI gagal. Cek izin mikrofon dan format 48 kHz. "+error;
         }
+        period=int(io->getCurrentSampleRate()/100);
         dsp=std::make_unique<Engine>();
         io->start(this);
         if(!io->isPlaying()){stop();return "Mikrofon gagal dimulai";}
@@ -148,6 +176,20 @@ struct Stream final : AudioIODeviceCallback {
         const auto now=std::chrono::steady_clock::now();
         if(lastCallback.time_since_epoch().count() && now-lastCallback>std::chrono::milliseconds(30))++gaps;
         lastCallback=now;
+        if(period==441){
+            for(int i=0;i<frames;++i){
+                nativeInput[fill]=inputs?sane(in[0][i]):0.f;
+                for(int ch=0;ch<outputs;++ch)out[ch][i]=nativeOutput[fill];
+                if(++fill==period){
+                    fill=0;
+                    if(!toEngine.convert(nativeInput,period,raw,N)){bad=true;raw.fill(0);}
+                    process();
+                    if(outputs&&!fromEngine.convert(result,N,nativeOutput,period)){bad=true;nativeOutput.fill(0);}
+                    for(int j=0;j<period&&outputs;++j)nativeOutput[j]=std::clamp(nativeOutput[j],-1.f,1.f);
+                }
+            }
+            return;
+        }
         // Fast path for 10 ms WASAPI periods. Other sizes carry one block across calls.
         if(fill==0&&frames%N==0){
             for(int off=0;off<frames;off+=N){

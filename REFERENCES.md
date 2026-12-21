@@ -16,3 +16,5 @@ Versi build dikunci di CMake. Tautan berikut diperiksa saat penyusunan proyek.
 - [GitHub CLI Releases](https://cli.github.com/manual/gh_release_create), [izin token Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication). Runner verifikasi tidak menyimpan kredensial Git.
 
 - [Pemilihan instruksi CPU di RNNoise](https://github.com/xiph/rnnoise/tree/70f1d256acd4b34a572f999a05c87bf00b67730d/src/x86) dan [jalur vektor Xiph](https://github.com/xiph/rnnoise/blob/70f1d256acd4b34a572f999a05c87bf00b67730d/src/vec_avx.h). Dukungan SSE4.1 dan AVX2 dibatasi pada unit kompilasi masing-masing. Jalur C tersedia sebagai cadangan.
+
+- [Windows GetMixFormat](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-getmixformat), [GetDevicePeriod](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-getdeviceperiod), [interpolasi JUCE](https://github.com/juce-framework/JUCE/blob/8.0.14/modules/juce_audio_basics/utilities/juce_GenericInterpolator.h). Konversi ke dan dari frame RNNoise memakai WindowedSincInterpolator yang disediakan JUCE.

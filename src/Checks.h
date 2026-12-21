@@ -52,11 +52,36 @@ inline int visualCheck(File path) {
         for(int i=0;i<128;++i)if(bypass[i]!=std::max(0,block*128+i+1-N)/4096.f)return 46;
     }
     if(a.clip.state!=Clip::Ready||a.scope.available()!=0)return 47;
+    // Realtek 44.1 kHz on the test laptop delivers 448 samples per callback.
+    // 441 such callbacks carry exactly 448 blocks of 10 ms. Verify conservation,
+    // continuity and the added bypass delay, including both interpolators.
+    a.period=441;a.fill=0;a.blocks=0;
+    std::array<float,448> nativeIn{},nativeOut{};
+    const float* capture[]{nativeIn.data()};float* render[]{nativeOut.data()};
+    double energy=0;float previous=0,largest=0;int peakAt=-1;
+    for(int frame=0;frame<441;++frame){
+        for(int i=0;i<448;++i){
+            int j=frame*448+i;
+            nativeIn[i]=j==900?.65f:j<5000?0.f:float(.22*std::sin(2*pi*441*j/44100));
+        }
+        a.audioDeviceIOCallbackWithContext(capture,1,render,1,448,{});
+        for(int i=0;i<448;++i){
+            int j=frame*448+i;float v=nativeOut[i];
+            if(!std::isfinite(v))return 60;
+            if(std::abs(v)>largest){largest=std::abs(v);peakAt=j;}
+            if(j>=7000){energy+=v*v;if(std::abs(v-previous)>.02f)return 61;}
+            previous=v;
+        }
+    }
+    if(a.blocks!=448||a.bad||a.fill!=0||energy<4000||energy>5300||std::abs((peakAt-900)-633)>5)return 62;
+    const double bridgeMs=(peakAt-900)/44.1;
+    a.period=N;a.fill=0;
     // Measure only sample delay through the internal DSP with all effects enabled.
     a.cfg.bypass=false;a.cfg.enabled.fill(true);
     // RNNoise suppresses stationary broadband noise. Excite it with gliding voiced harmonics.
     // Measure the fully wet chain and its aligned parallel path independently, after warm-up.
     String results="Session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
+    results+="44.1 kHz, 448 frames: bypass adapter round trip ms="+String(bridgeMs,3)+" blocks="+String(int(a.blocks.load()))+"\n";
     bool ok=true;
     for(float mix:{100.f,50.f}){
         a.cfg.value[Denoise]=mix;
@@ -87,6 +112,35 @@ inline int visualCheck(File path) {
         results+="DSP only: RNNoise="+String(int(mix))+"% lag samples="+String(lag)+" ms="+String(lag/48.,3)+" correlation="+String(best,4)+"\n";
         ok=ok&&lag>=0&&lag<2400&&best>=.20;
     }
+    // Include callback adaptation, both resamplers and the full wet chain in one measurement.
+    // This virtual sink is a memory buffer. No device, endpoint padding or cable delay.
+    a.cfg.value[Denoise]=100.f;a.dsp=std::make_unique<Engine>();
+    a.period=441;a.fill=0;a.toEngine.reset();a.fromEngine.reset();a.nativeOutput.fill(0);
+    std::vector<float> stimulus(448*100),received(448*100);
+    double phase=0;
+    for(int frame=0;frame<100;++frame){
+        for(int i=0;i<448;++i){
+            const int n=frame*448+i;double t=double(n)/44100.;
+            phase+=2*pi*(167+78*t+27*std::sin(31*t)+8*std::sin(72*t))/44100.;
+            double sample=0;
+            for(int k=1;k<=15;++k)sample+=std::sin(k*phase+.1*k*k)/(k+2);
+            stimulus[n]=nativeIn[i]=float(sample*(.30+.08*std::sin(53*t)));
+        }
+        a.audioDeviceIOCallbackWithContext(capture,1,render,1,448,{});
+        std::copy(nativeOut.begin(),nativeOut.end(),received.begin()+448*frame);
+    }
+    double confidence=0;int delay=-1;
+    for(int lag=0;lag<4410;++lag){
+        double xy=0,xx=0,yy=0;
+        for(int i=13230;i<35280;i+=3){
+            const double u=stimulus[i],v=received[i+lag];
+            xy+=u*v;xx+=u*u;yy+=v*v;
+        }
+        double r=std::abs(xy)/std::sqrt(xx*yy+1.e-18);
+        if(r>confidence){confidence=r;delay=lag;}
+    }
+    results+="44.1 kHz all effects, 448 frames, memory sink: lag samples="+String(delay)+" ms="+String(delay/44.1,3)+" correlation="+String(confidence,4)+"\n";
+    ok=ok&&delay>=0&&delay<2205&&confidence>=.2&&!a.bad;
     if(!path.getChildFile("results.txt").replaceWithText(results))return 43;
     return ok?0:42;
 }
@@ -149,6 +203,7 @@ struct Measurement final : DocumentWindow, private juce::Timer {
                 String summary=String(live?"Realtek input only":"Synthetic input")+" elapsed_s="+String(elapsed,3)
                     +" cpu_pct="+String(cpu,3)+" peak_working_set_MB="+String(peak,2)
                     +" blocks="+String((int)a.blocks.load())+" late="+String((int)a.late.load())
+                    +" callback_frames="+String(a.io?a.io->getCurrentBufferSizeSamples():N)+" stream_rate="+String(a.period*100)
                     +" xruns="+String(xrun)+" input_latency_samples="+String(a.io?a.io->getInputLatencyInSamples():0)
                     +" periods_over_30ms="+String((int)a.gaps.load())+" device_error="+String(int(a.bad.load()))+"\n";
                 ui.say(String(live?"Tes mic lokal":"Simulasi")+"   "+String(int(elapsed))+" / "+String(seconds)+" dtk     CPU "+String(cpu,2)+"%     RAM "+String(peak,1)+" MB");
