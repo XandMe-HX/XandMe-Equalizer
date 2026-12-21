@@ -1,0 +1,204 @@
+#pragma once
+#include <rnnoise.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <memory>
+#include <numbers>
+#include <stdexcept>
+
+namespace xm {
+constexpr int rate=48000, N=480, plugins=6;
+constexpr double pi=std::numbers::pi;
+using Block=std::array<float,N>;
+enum Filter {High,Hum,Click,Denoise,Tail,Gate,Eq,Comp,Agc,Limit,Builtins,Max=Builtins+plugins};
+struct Range { const char* name; const char* unit; float lo,hi,step,initial; };
+inline constexpr Range ranges[Builtins]={
+    {"High-pass","Hz",20,250,1,80}, {"Dengung 50 Hz","Q",5,60,1,22},
+    {"Peredam klik","%",0,100,1,80}, {"RNNoise","%",0,100,1,100},
+    {"Reduksi ekor gema","%",0,85,1,35}, {"Noise gate","dB",-75,-20,1,-52},
+    {"Equalizer","dB",-15,15,.5,0}, {"Kompresor","dB",-45,0,.5,-18},
+    {"AGC","dB",-35,-10,.5,-20}, {"Limiter","dB",-12,0,.5,-1}
+};
+struct Band { float hz=1000,gain=0,q=1; };
+struct Config {
+    std::array<Band,10> bands{};
+    std::array<float,Max> value{};
+    std::array<bool,Max> enabled{};
+    std::array<int,Max> order{};
+    int count=Builtins;
+    bool bypass=false;
+    float ratio=3,attack=5,release=130;
+    Config() {
+        constexpr float freq[]={32,64,125,250,500,1000,2000,4000,8000,16000};
+        for (int i=0;i<10;++i) bands[i]={freq[i],0,1.1f};
+        for (int i=0;i<Max;++i) {
+            order[i]=i;
+            if (i<Builtins) { value[i]=ranges[i].initial; enabled[i]=i!=Tail && i!=Agc; }
+        }
+    }
+    int index(int id) const {
+        for(int i=0;i<count;++i) if(order[i]==id) return i;
+        return -1;
+    }
+    bool active(int id) const {return !bypass && index(id)>=0 && enabled[id];}
+};
+inline Config preset(int p) {
+    Config c;
+    const float curves[4][10]={{-3,-2,0,-2,-1,0,2,2,1,0},{-4,-3,-1,-1,0,1,2,1,0,0},
+        {-3,-1,1,-1.5f,-1,0,1,2,1.5f,.5f},{0,0,0,0,0,0,0,0,0,0}};
+    p=std::clamp(p,0,3);
+    for(int i=0;i<10;++i) c.bands[i].gain=curves[p][i];
+    if(p==0) { c.value[Eq]=3; c.value[Gate]=-55; }
+    if(p==1) { c.value[High]=95; c.value[Click]=93; c.enabled[Tail]=true; }
+    if(p==2) { c.value[Eq]=4; c.value[Comp]=-21; c.ratio=3.5f; }
+    if(p==3) { for(auto id:{Gate,Click,Denoise,Comp}) c.enabled[id]=false; c.value[High]=55; }
+    return c;
+}
+inline bool within(float v,float lo,float hi) { return v>=lo && v<=hi; }
+inline bool valid(const Config& c) {
+    if(c.count<0 || c.count>Max || !within(c.attack,1,100)||!within(c.release,20,1000)||!within(c.ratio,1,12)) return false;
+    std::array<bool,Max> seen{};
+    for(int n=0;n<c.count;++n) {
+        int id=c.order[n];
+        if(id<0 || id>=Max || seen[id]) return false;
+        seen[id]=true;
+    }
+    for (int i=0;i<Builtins;++i) if(!within(c.value[i],ranges[i].lo,ranges[i].hi)) return false;
+    for(auto b:c.bands) if(!within(b.hz,20,20000)||!within(b.gain,-15,15)||!within(b.q,.2f,12)) return false;
+    return true;
+}
+inline float linear(float db) { return std::pow(10.f,db*.05f); }
+inline float decibels(float x) { return 20.f*std::log10(std::max(x,1.e-6f)); }
+inline float sane(float x) {return std::isfinite(x)?std::clamp(x,-16.f,16.f):0.f;}
+struct Biquad {
+    double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
+    void set(Filter type, Band b) {
+        double w=2*pi*b.hz/rate, cs=std::cos(w), alpha=std::sin(w)/(2*b.q);
+        double A=std::pow(10.,b.gain/40.);
+        double norm=1./(1+(type==Eq?alpha/A:alpha));
+        a1=-2*cs*norm; a2=2*norm-1;
+        if(type==High) {b0=b2=.5*(1+cs)*norm;b1=-2*b0;}
+        else if(type==Hum) {b0=b2=norm;b1=a1;}
+        else {b0=(1+alpha*A)*norm;b1=a1;b2=(1-alpha*A)*norm;}
+    }
+    void process(Block& b) {
+        for(float& x:b) {
+            double y=b0*x+z1;
+            z1=b1*x-a1*y+z2; z2=b2*x-a2*y;
+            x=float(y);
+        }
+    }
+    double dbAt(double hz) const {
+        const double w=2*pi*hz/rate;
+        auto power=[w](double x,double y,double z) {
+            return std::max(1.e-18,x*x+y*y+z*z+2*y*(x+z)*std::cos(w)+2*x*z*std::cos(2*w));
+        };
+        return 10*std::log10(power(b0,b1,b2)/power(1,a1,a2));
+    }
+};
+class Engine {
+    std::unique_ptr<DenoiseState,decltype(&rnnoise_destroy)> noise{rnnoise_create(nullptr),rnnoise_destroy};
+    std::array<Biquad,10> eq{};
+    Biquad high,hum;
+    Block history[2]{},temp{},wet{};
+    int pos=0;
+    float prev=0,thresholdEnv=0,open=0,compEnv=0,gain=1,tail=0;
+    float smooth=1,lim=1;
+    bool hasWet=false;
+    static float rms(const Block& b) {
+        float sum=0;for(float x:b)sum+=x*x;return std::sqrt(sum/N);
+    }
+    void denoise(Block& b,float mix) {
+        // This pinned model delays the signal by two frames. Align the dry component.
+        if(!hasWet) {
+            rnnoise_init(noise.get(),nullptr);
+            history[0].fill(0);history[1].fill(0);hasWet=true;
+        }
+        for(int i=0;i<N;++i) temp[i]=b[i]*32768;
+        rnnoise_process_frame(noise.get(),wet.data(),temp.data());
+        for(int i=0;i<N;++i) {
+            float dry=history[pos][i];history[pos][i]=b[i];
+            b[i]=sane(dry+(wet[i]/32768-dry)*mix);
+        }
+        pos=1-pos;
+    }
+    void soften(Block& b,float mix) {
+        // Narrow, isolated impulses only. Do not gate sustained high frequencies.
+        temp=b;
+        for(int i=0;i<N-1;++i) {
+            float l=i==0?prev:temp[i-1],r=temp[i+1],m=(l+r)*.5f;
+            if(std::abs(temp[i]-m)>.035f+3.f*std::abs(l-r)+1.5f*std::abs(m))
+                b[i]+=mix*(m-b[i]);
+        }
+        prev=temp.back();
+    }
+public:
+    Engine(){ if(!noise||rnnoise_get_frame_size()!=N) throw std::runtime_error("RNNoise gagal dimuat"); }
+    template<typename Host>
+    void run(const Config& c, Block& b, Host&& vst) noexcept {
+        for(auto& x:b) x=sane(x);
+        if(!c.active(Denoise)) hasWet=false;
+        if(c.bypass) return;
+        for(int n=0;n<c.count;++n) {
+            const int id=c.order[n]; if(!c.enabled[id]) continue;
+            float v=c.value[id];
+            switch(id) {
+                case High: high.set(High,{v,0,.7071f});high.process(b);break;
+                case Hum: hum.set(Hum,{50,0,v});hum.process(b);break;
+                case Click: soften(b,v*.01f);break;
+                case Denoise: denoise(b,v*.01f);break;
+                case Tail: {
+                    // A conservative downward expander for quiet decays, not AEC.
+                    float r=rms(b);tail=std::max(r,tail*.957f);
+                    float target=1-v*.01f*std::clamp(1-3*r/(tail+1.e-6f),0.f,1.f);
+                    for(auto& x:b) {smooth+=(target-smooth)*(target>smooth?.02f:.003f);x*=smooth;}
+                    break;
+                }
+                case Gate: {
+                    float cut=linear(v);
+                    for(auto& x:b) {
+                        thresholdEnv=std::max(std::abs(x),thresholdEnv*.9994f);
+                        bool pass=thresholdEnv>cut*(open>.5f?.65f:1.f);
+                        open+=((pass?1.f:0.f)-open)*(pass?.02f:.0006f);
+                        x*=open;
+                    }
+                    break;
+                }
+                case Eq:
+                    for(int i=0;i<10;++i) {eq[i].set(Eq,c.bands[i]);eq[i].process(b);}
+                    for(float mul=linear(v);auto& x:b) x*=mul;
+                    break;
+                case Comp: {
+                    float attack=1-std::exp(-1/(48*c.attack)),release=1-std::exp(-1/(48*c.release));
+                    float cut=linear(v);
+                    for(float& x:b) {
+                        const float a=std::abs(x);
+                        compEnv+=(a-compEnv)*(a>compEnv?attack:release);
+                        if(compEnv>cut) x*=std::pow(cut/compEnv,1-1/c.ratio);
+                    }
+                    break;
+                }
+                case Agc: {
+                    float r=rms(b);
+                    float target=r>.004f?std::clamp(linear(v)/r,.25f,4.f):1.f;
+                    for(auto& x:b) {gain+=(target-gain)*(target<gain?.0008f:.000035f);x*=gain;}
+                    break;
+                }
+                case Limit: {
+                    float top=linear(v);
+                    for(auto& x:b) {
+                        lim=std::min(lim+(1-lim)*.0004f,top/std::max(1.e-7f,std::abs(x)));
+                        x=std::clamp(x*lim,-top,top);
+                    }
+                    break;
+                }
+                default: vst(id-Builtins,b);break;
+            }
+            for(auto& x:b) x=sane(x);
+        }
+        for(auto& x:b) x=std::clamp(x,-1.f,1.f);
+    }
+    void run(const Config& c,Block& b) noexcept {run(c,b,[](int,Block&){});}
+};
+}

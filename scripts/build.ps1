@@ -9,3 +9,6 @@ function Invoke-BuildStep {
 Invoke-BuildStep cmake @('-S','.','-B','build','-A','x64')
 Invoke-BuildStep cmake @('--build','build','--config','Release','--target','core_tests','--parallel','3')
 Invoke-BuildStep ctest @('--test-dir','build','-C','Release','-V','--output-log','dist/core.log')
+
+Copy-Item -LiteralPath build/Release/core_tests.exe -Destination dist/
+Invoke-BuildStep 'build/Release/core_tests.exe' @('--soak')
