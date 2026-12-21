@@ -1,13 +1,55 @@
-#include "Widgets.h"
+#include "Checks.h"
 namespace xm {
+class Window final : public DocumentWindow {
+public:
+    Panel* panel=nullptr;
+    Window():DocumentWindow("XandMe Equalizer",colour::base,allButtons) {
+        setUsingNativeTitleBar(true);setResizable(true,true);setResizeLimits(800,398,4096,2304);
+        setIcon(logo());
+        panel=new Panel;
+        setContentOwned(panel,false);
+        auto area=Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+        centreWithSize(std::min(1180,area.getWidth()-24),std::min(770,area.getHeight()-44));
+        panel->hide=[this]{conceal();};
+        panel->exit=[]{JUCEApplication::quit();};
+        panel->keyOK=registerKey([this]{panel->toggle();});
+        if(!panel->keyOK)panel->say("Ctrl+Alt+B sedang dipakai aplikasi lain. Gunakan tombol Bypass.",true);
+    }
+    void conceal(){panel->audio.visible=false;setVisible(false);}
+    void restore(){setMinimised(false);panel->audio.visible=true;setVisible(true);toFront(true);panel->activity();}
+    void closeButtonPressed() override{conceal();}
+    void minimiseButtonPressed() override{conceal();}
+    void minimisationStateChanged(bool mini) override{
+        DocumentWindow::minimisationStateChanged(mini);if(panel)panel->audio.visible=!mini&&isVisible();
+    }
+};
+struct Tray final : SystemTrayIconComponent {
+    Window& window;
+    explicit Tray(Window& w):window(w){setIconImage(logo(),{});setIconTooltip("XandMe Equalizer • Klik untuk buka");}
+    void mouseUp(const MouseEvent& e)override{
+        if(!e.mods.isPopupMenu()){window.restore();return;}
+        PopupMenu m;m.addItem(1,"Buka XandMe");m.addItem(2,"Bypass",true,window.panel->cfg.bypass);m.addItem(3,"Keluar");
+        m.showMenuAsync(PopupMenu::Options(),[p=Component::SafePointer<Window>(&window)](int action){
+            if(!p)return;
+            if(action==1)p->restore();
+            if(action==2)p->panel->toggle();
+            if(action==3)JUCEApplication::quit();
+        });
+    }
+};
 class Application final : public JUCEApplication {
+    Theme theme;
+    std::unique_ptr<Window> window;
+    std::unique_ptr<Tray> tray;
 public:
     const String getApplicationName() override {return "XandMe Equalizer";}
     const String getApplicationVersion() override {return "0.1.0";}
     bool moreThanOneInstanceAllowed() override {return true;} // the same binary is used for isolated probes
     void initialise(const String&) override {
         auto args=getCommandLineParameterArray();
-        if(!home().createDirectory().wasOk()){setApplicationReturnValue(10);quit();return;}
+        LookAndFeel::setDefaultLookAndFeel(&theme);
+        if(args.size()>0&&args[0]=="--quit"){setApplicationReturnValue(requestStop()?0:11);quit();return;}
+        if(!args.contains("--check")&&!home().createDirectory().wasOk()){setApplicationReturnValue(10);quit();return;}
         if(args.size()==3&&args[0]=="--probe") {
             auto result=probe(args[1].unquoted(),File(args[2].unquoted()));
             setApplicationReturnValue(result);quit();return;
@@ -16,9 +58,20 @@ public:
             auto result=verifyPlugin(File(args[1].unquoted()),File(args[2].unquoted()));
             setApplicationReturnValue(result);quit();return;
         }
-        setApplicationReturnValue(stateChecks()&&logo().isValid()?0:3);quit();
+        if(args.size()==2&&args[0]=="--check"){
+            setApplicationReturnValue(visualCheck(File(args[1].unquoted())));quit();return;
+        }
+        if(!firstProcess()){quit();return;}
+        window=std::make_unique<Window>();tray=std::make_unique<Tray>(*window);
+        if(args.contains("--tray"))window->conceal();
+        else{
+            window->restore();
+            if(!window->panel->session.guided) window->panel->guide();
+        }
     }
-    void shutdown() override {}
+    void shutdown() override {
+        cleanup();tray.reset();window.reset();LookAndFeel::setDefaultLookAndFeel(nullptr);
+    }
 };
 }
 START_JUCE_APPLICATION(xm::Application)

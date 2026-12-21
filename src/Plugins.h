@@ -23,7 +23,7 @@ inline int probe(const String& token,const File& file) {
     VST3PluginFormat format;
     format.findAllTypesForFile(results,file.getFullPathName());
     XmlElement root("SCAN");
-    for(auto* d:results) if(!d->isInstrument&&d->numInputChannels>0&&d->numOutputChannels>0)
+    for(auto* d:results) if(!d->isInstrument)
         root.addChildElement(d->createXml().release());
     if(!root.getNumChildElements())return 22;
     return root.writeTo(reply(token))?0:23;
@@ -65,8 +65,12 @@ struct ScanJob {
                 auto xml=parseXML(result);
                 if(xml&&xml->hasTagName("SCAN")) for(auto* node:xml->getChildIterator()) {
                     PluginDescription d;
-                    if(d.loadFromXml(*node)&&d.pluginFormatName=="VST3"&&d.fileOrIdentifier==selected.getFullPathName())
-                        found.push_back(d);
+                    if(d.loadFromXml(*node)&&d.pluginFormatName=="VST3"&&File::isAbsolutePath(d.fileOrIdentifier)) {
+                        File resolved(d.fileOrIdentifier);
+                        if(resolved==selected || (selected.isDirectory()&&resolved.isAChildOf(selected))){
+                            d.fileOrIdentifier=selected.getFullPathName();found.push_back(d);
+                        }
+                    }
                 }
             }
             if(found.size()==before)++failed;
@@ -74,7 +78,7 @@ struct ScanJob {
         }
         if(queue.empty()) return true;
         selected=queue.back();queue.pop_back();
-        token=Uuid().toString();
+        token=Uuid().toString().toLowerCase();
         deadline=Time::getMillisecondCounterHiRes()+15000;
         busy=child.start(StringArray{executable().getFullPathName(),"--probe",token,selected.getFullPathName()},0);
         if(!busy)++failed;

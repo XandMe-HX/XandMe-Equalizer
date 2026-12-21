@@ -12,7 +12,7 @@ target_sources(XandMe PRIVATE src/Main.cpp src/Windows.cpp assets/app.rc)
 target_include_directories(XandMe PRIVATE assets)
 target_compile_definitions(XandMe PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0
     JUCE_PLUGINHOST_VST=0 JUCE_PLUGINHOST_VST3=1 JUCE_WASAPI=1
-    JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_REPORT_APP_USAGE=0 NOMINMAX=1)
+    NOMINMAX=1)
 target_link_libraries(XandMe PRIVATE rnnoise juce::juce_audio_devices
     juce::juce_audio_processors juce::juce_dsp juce::juce_gui_extra psapi)
 option(XM_FIXTURES "Build two external test-only VST3s from the pinned JUCE example sources" OFF)

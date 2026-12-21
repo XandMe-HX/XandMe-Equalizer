@@ -1,0 +1,388 @@
+#pragma once
+#include "Controls.h"
+
+namespace xm {
+struct Panel final : Component,private Timer,private AudioIODeviceType::Listener {
+    Session session;
+    Config& cfg=session.cfg;
+    Stream audio;
+    Graph plot{cfg};
+    FilterList list{cfg};
+    Left left;
+    Viewport sidebar,filters;
+    Meters meters;
+    ComboBox band;
+    Slider hz,db,q;
+    TextButton undo{"Urungkan"},bypass{"Bypass"},more{"Lanjutan"},help{"Panduan"},add{"+ Filter"},vst{"+ VST3"};
+    Label status;
+    TooltipWindow tips{this,550};
+    std::deque<Session> history;
+    ScanJob scan;
+    std::unique_ptr<FileChooser> chooser;
+    bool pending=false,wantsAudio=false,scanning=false,preview=false;
+    std::atomic<bool> listChanged{false};
+    bool keyOK=false;
+    int ticks=0,restoreSlot=-1;
+    unsigned checkpoint=0;
+    std::function<void()> hide,exit;
+    Component::SafePointer<Panel> self(){return this;}
+    explicit Panel(bool test=false):preview(test) {
+        if(!test)session.load(Session::settings(),true);
+        for(Component* c:std::array<Component*,17>{&sidebar,&filters,&meters,&band,&hz,&db,&q,&plot,&undo,&bypass,&more,&help,&add,&vst,&status,&left,&list}) {
+            if(c!=&left&&c!=&list)addAndMakeVisible(*c);
+        }
+        sidebar.setViewedComponent(&left,false);filters.setViewedComponent(&list,false);
+        for(auto* v:{&filters,&sidebar}){v->setScrollBarsShown(true,false);v->setScrollBarThickness(10);}
+        for(int i=1;i<=10;++i)band.addItem("Band "+String(i),i);
+        band.setTitle("Band EQ");
+        setup(hz,"Frekuensi",20,20000,1," Hz",1000);setup(db,"Penguatan",-15,15,.1," dB");setup(q,"Lebar band Q",.2,12,.05," Q",1);
+        band.onChange=[this]{plot.band=std::max(0,band.getSelectedItemIndex());selectBand();};
+        for(auto* s:{&hz,&db,&q}){
+            s->onDragStart=[this]{remember();};
+            s->onValueChange=[this,s]{
+                if(!s->isMouseButtonDown())remember();
+                cfg.bands[plot.band]={float(hz.getValue()),float(db.getValue()),float(q.getValue())};
+                adjust();
+            };
+        }
+        plot.begin=[this]{remember();};plot.selected=[this]{selectBand();};
+        plot.change=[this]{selectBand();adjust();};
+        list.remember=[this]{remember();};list.changed=[this]{refresh();adjust();};list.adjust=[this]{adjust();};
+        list.remove=[this](int id){removeFilter(id);};list.edit=[this](int id){
+            auto& s=audio.rack.slots[id-Builtins];
+            if(s.fx)s.show();else choosePlugin(false,id);
+        };
+        status.setFont(font(14));status.setJustificationType(Justification::centredLeft);
+        left.presets.onChange=[this]{
+            int p=left.presets.getSelectedItemIndex();if(p<0)return;
+            remember();Config next=preset(p);
+            for(int n=0;n<cfg.count;++n){
+                int id=cfg.order[n];if(id<Builtins)continue;
+                next.order[next.count++]=id;next.enabled[id]=cfg.enabled[id];
+            }
+            cfg=next;refresh();publish();
+        };
+        left.save.onClick=[this]{filePreset(true);};left.load.onClick=[this]{filePreset(false);};
+        left.mic.onChange=left.output.onChange=left.phones.onChange=[this]{
+            session.mic=left.mic.getText();session.cable=left.output.getSelectedId()>1?left.output.getText():String{};
+            session.headphones=left.phones.getText();left.monitor.setToggleState(false,dontSendNotification);
+            audio.listen.enabled=false;reopen();
+        };
+        left.route.onClick=[] {URL("https://vb-audio.com/Cable/").launchInDefaultBrowser();};
+        left.start.onClick=[this]{wantsAudio=!wantsAudio;reopen();};
+        left.monitor.onClick=[this]{
+            if(left.monitor.getToggleState()){
+                if(!audio.io||!monitorReady()){left.monitor.setToggleState(false,dontSendNotification);return;}
+                audio.listen.enabled=true;
+            }else audio.listen.enabled=false;
+        };
+        left.rec.onClick=[this]{if(audio.io)audio.clip.record();};
+        left.a.onClick=[this]{play(Clip::PlayA);};left.b.onClick=[this]{play(Clip::PlayB);};
+        undo.onClick=[this]{undoLast();};
+        bypass.onClick=[this]{toggle();};bypass.setTooltip("Lewati seluruh rantai • Ctrl+Alt+B");
+        more.onClick=[this]{settings();};help.onClick=[this]{guide();};
+        add.onClick=[this]{addFilter();};vst.onClick=[this]{pluginMenu();};
+        if(!test&&audio.type){audio.type->addListener(this);devices();}
+        else {left.output.addItem("Tes lokal",1);left.output.setSelectedId(1,dontSendNotification);}
+        if(!session.guided&&session.cfg.index(Eq)>=0)left.presets.setSelectedId(1,dontSendNotification);
+        say(session.cable.isEmpty()?"Tes lokal tersedia. Untuk Discord atau OBS, pilih CABLE Input.":"Siap. Klik Mulai audio.");
+        refresh();activity();
+        if(!test)startTimerHz(20);
+        setSize(1120,690);
+    }
+    ~Panel() override {
+        stopTimer();
+        if(!preview&&audio.type)audio.type->removeListener(this);
+        scan.cancel();audio.stop();
+        if(!preview){storePlugins();session.save(Session::settings(),true);}
+        sidebar.setViewedComponent(nullptr,false);filters.setViewedComponent(nullptr,false);
+    }
+    void say(String text,bool error=false){
+        status.setColour(Label::textColourId,error?colour::amber:colour::muted);
+        status.setText(text,dontSendNotification);status.setTooltip(text);
+    }
+    void guide() {
+        session.guided=true;
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Mulai dengan mikrofonmu",
+            "1. Pilih mikrofon fisik dan preset. Klik Mulai audio.\n\n"
+            "2. Untuk Discord atau OBS, pasang VB-CABLE dari situs resmi. Pilih CABLE Input di sini dan CABLE Output di aplikasi tujuan. Gunakan 48 kHz.\n\n"
+            "3. Gunakan headphone dengan volume rendah untuk tes A/B. Rekaman hanya di RAM. Tutup jendela untuk menyimpan ke tray. Pilih Keluar untuk berhenti.\n\n"
+            "Geser titik EQ untuk mengubah Hz dan dB. Q mengatur lebar band. Ctrl+Alt+B untuk bypass. Ctrl+Z untuk urungkan.",
+            "Mengerti",this);
+    }
+    void audioDeviceListChanged()override{listChanged=true;}
+    void devices(){
+        if(!audio.type)return;
+        audio.type->scanForDevices();
+        auto inputs=audio.type->getDeviceNames(true),outputs=audio.type->getDeviceNames(false);
+        auto& l=left;l.mic.clear(dontSendNotification);l.output.clear(dontSendNotification);l.phones.clear(dontSendNotification);
+        l.output.addItem("Tes lokal",1);
+        for(auto name:inputs)if(!name.containsIgnoreCase("CABLE"))l.mic.addItem(name,l.mic.getNumItems()+1);
+        for(auto name:outputs){
+            auto& box=cableName(name)?l.output:l.phones;
+            box.addItem(name,box.getNumItems()+1);
+        }
+        if(session.mic.isEmpty()&&l.mic.getNumItems()>0)session.mic=l.mic.getItemText(0);
+        if(!session.guided&&session.cable.isEmpty()&&l.output.getNumItems()>1)session.cable=l.output.getItemText(1);
+        auto set=[](ComboBox& box,String name){
+            if(name.isEmpty())return;
+            for(int i=0;i<box.getNumItems();++i)if(box.getItemText(i)==name){box.setSelectedItemIndex(i,dontSendNotification);return;}
+            box.addItem(name,box.getNumItems()+1);box.setSelectedItemIndex(box.getNumItems()-1,dontSendNotification);
+        };
+        set(l.mic,session.mic);set(l.phones,session.headphones);
+        if(session.cable.isEmpty())l.output.setSelectedId(1,dontSendNotification);else set(l.output,session.cable);
+        listChanged=false;
+    }
+    void reopen(){
+        audio.stop();pending=false;audio.mic=session.mic;audio.cable=session.cable;audio.headphones=session.headphones;
+        String error;
+        if(wantsAudio){
+            if(!audio.type||!audio.type->getDeviceNames(true).contains(audio.mic)||
+              (audio.cable.isNotEmpty()&&!audio.type->getDeviceNames(false).contains(audio.cable)))
+                error="Menunggu perangkat yang dipilih. Periksa sambungan atau pilih perangkat lain.";
+            else error=audio.start(cfg);
+            if(error.isEmpty()&&audio.listen.enabled)error=audio.openMonitor();
+        }else{audio.listen.enabled=false;left.monitor.setToggleState(false,dontSendNotification);}
+        if(error.isNotEmpty())say(error,true);
+        else say(!wantsAudio?"Audio berhenti":session.cable.isEmpty()?"Tes lokal aktif • Suara belum dikirim ke aplikasi lain":"Aktif • Pilih CABLE Output di Discord atau OBS");
+        left.start.setButtonText(wantsAudio?"Hentikan audio":"Mulai audio");
+        activity();
+    }
+    bool monitorReady(){
+        audio.headphones=session.headphones;auto error=audio.openMonitor();
+        if(error.isNotEmpty()){say(error,true);return false;}return true;
+    }
+    void play(int mode){
+        if(!monitorReady())return;
+        int ready=Clip::Ready;audio.clip.state.compare_exchange_strong(ready,mode);
+    }
+    void activity(){
+        auto state=audio.clip.state.load();
+        bool active=audio.io&&audio.io->isPlaying();
+        left.monitor.setEnabled(active&&session.headphones.isNotEmpty());
+        left.monitor.setTooltip("Mulai audio dan pilih headphone untuk mencegah feedback");
+        left.rec.setEnabled(active&&state<Clip::PlayA);
+        left.rec.setButtonText(state==Clip::Recording?"Hentikan tes "+String(audio.clip.length.load()/100)+" dtk":"Rekam tes 10 dtk");
+        for(auto* b:{&left.a,&left.b}){b->setEnabled(state==Clip::Ready&&session.headphones.isNotEmpty());b->setTooltip("Rekam tes dan pilih headphone");}
+        left.a.setToggleState(state==Clip::PlayA,dontSendNotification);
+        left.b.setToggleState(state==Clip::PlayB,dontSendNotification);
+    }
+    void selectBand(){
+        auto v=cfg.bands[plot.band];band.setSelectedItemIndex(plot.band,dontSendNotification);
+        hz.setValue(v.hz,dontSendNotification);db.setValue(v.gain,dontSendNotification);q.setValue(v.q,dontSendNotification);
+        plot.repaint();
+    }
+    void publish(){pending=audio.io&&!audio.commands.push(cfg);}
+    void adjust(){left.presets.setSelectedId(0,dontSendNotification);plot.rebuild();publish();}
+    void refresh(){
+        undo.setEnabled(!history.empty());bypass.setToggleState(cfg.bypass,dontSendNotification);
+        for(auto* s:{&hz,&db,&q})s->setEnabled(cfg.active(Eq));
+        selectBand();plot.rebuild();list.refresh(session,audio.rack);
+    }
+    void remember(){
+        if(history.size()>=24)history.pop_front();
+        history.push_back(session);undo.setEnabled(true);
+    }
+    void toggle(){remember();cfg.bypass=!cfg.bypass;refresh();publish();say(cfg.bypass?"Bypass aktif • Suara asli":"Rantai filter aktif");}
+    bool keyPressed(const KeyPress& k)override{
+        if(k.getModifiers().isCtrlDown()&&k.getKeyCode()=='Z'){undoLast();return true;}return false;
+    }
+    void undoLast(){
+        if(history.empty())return;
+        Session previous=std::move(history.back());history.pop_back();
+        bool mismatch=false;
+        for(int i=0;i<plugins;++i)if(previous.saved[i].uid!=session.saved[i].uid)mismatch=true;
+        cfg=previous.cfg;
+        if(mismatch){audio.stop();for(int i=0;i<plugins;++i)
+            if(previous.saved[i].uid!=session.saved[i].uid)audio.rack.slots[i].reset();
+            session.saved=std::move(previous.saved);reopen();say("Untuk efek yang dilepas, pilih ulang berkas VST3.");}
+        refresh();adjust();
+    }
+    void removeFilter(int id) {
+        int n=cfg.index(id);if(n<0)return;
+        if(id>=Builtins){audio.stop();storePlugins();}
+        remember();
+        std::move(cfg.order.begin()+n+1,cfg.order.begin()+cfg.count,cfg.order.begin()+n);--cfg.count;
+        if(id>=Builtins){audio.rack.slots[id-Builtins].reset();session.saved[id-Builtins]={};reopen();}
+        refresh();adjust();
+    }
+    void addFilter(){
+        PopupMenu menu;
+        for(int i=0;i<Builtins;++i)menu.addItem(i+1,ranges[i].name,cfg.index(i)<0,cfg.index(i)>=0);
+        menu.addSeparator();menu.addItem(30,"Plugin VST3…");
+        menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&add),[p=self()](int id){
+            if(!p||!id)return;
+            if(id==30){p->pluginMenu();return;}
+            if(p->cfg.index(id-1)>=0||p->cfg.count>=Max)return;
+            p->remember();p->cfg.order[p->cfg.count++]=id-1;p->cfg.enabled[id-1]=true;
+            p->refresh();p->adjust();p->filters.setViewPositionProportionately(0,1);
+        });
+    }
+    void storePlugins(){
+        for(int i=0;i<plugins;++i)if(auto* fx=audio.rack.slots[i].fx.get()){
+            MemoryBlock state;fx->getStateInformation(state);
+            if(state.getSize()<=1024*1024)session.saved[i].state=std::move(state);
+            else say("State VST3 melebihi 1 MiB. Setelan plugin ini tidak disimpan.",true);
+        }
+    }
+    void filePreset(bool save) {
+        chooser=std::make_unique<FileChooser>(save?"Ekspor preset":"Impor preset",
+            File::getSpecialLocation(File::userDocumentsDirectory).getChildFile(save?"Suara.xmeq":""),"*.xmeq");
+        int flags=FileBrowserComponent::canSelectFiles|(save?FileBrowserComponent::saveMode|FileBrowserComponent::warnAboutOverwriting:FileBrowserComponent::openMode);
+        chooser->launchAsync(flags,[p=self(),save](const FileChooser& fc){
+            auto f=fc.getResult();if(!p||f==File{})return;
+            if(save){
+                if(!f.hasFileExtension("xmeq")){
+                    f=f.withFileExtension("xmeq");
+                    if(f.exists()){p->say("Nama preset sudah dipakai. Pilih nama lain.",true);return;}
+                }
+                bool active=p->hasVst();
+                if(active){p->audio.stop();p->storePlugins();p->reopen();}
+                if(p->session.save(f,false))p->say("Preset tersimpan • "+f.getFileName());
+                else p->say("Gagal menyimpan. Pilih folder dokumen pribadi.",true);
+            }else{
+                Session next=p->session;
+                if(!next.load(f,false)){p->say("Format preset tidak valid. Pilih file .xmeq lain.",true);return;}
+                p->audio.stop();p->storePlugins();p->remember();
+                for(auto& slot:p->audio.rack.slots)slot.reset();
+                p->session=std::move(next);p->refresh();p->adjust();p->reopen();
+                p->say(p->hasVst()?"Preset dibuka. Pilih ulang VST3 tepercaya untuk memulihkan setelannya.":"Preset dibuka • "+f.getFileName());
+            }
+        });
+    }
+    bool hasVst()const{for(int i=Builtins;i<Max;++i)if(cfg.index(i)>=0)return true;return false;}
+    void pluginMenu(){
+        PopupMenu m;
+        if(scanning)m.addItem(3,"Batalkan pemindaian");
+        else{
+            m.addSectionHeader("Hanya pilih VST3 tepercaya");
+            m.addItem(1,"Pilih berkas .vst3…");m.addItem(2,"Pindai folder atau bundel…");
+            for(int i=0;i<int(scan.found.size());++i)m.addItem(i+10,scan.found[i].name+" • "+scan.found[i].manufacturerName);
+        }
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&vst),[p=self()](int id){
+            if(!p||!id)return;
+            if(id==3){p->scan.cancel();p->scanning=false;p->say("Pemindaian dibatalkan");}
+            else if(id<=2)p->choosePlugin(id==2,-1);
+            else if(id-10<int(p->scan.found.size()))p->activate(p->scan.found[id-10]);
+        });
+    }
+    void choosePlugin(bool dir,int restore){
+        if(scanning)return;
+        chooser=std::make_unique<FileChooser>("Pilih VST3 tepercaya. Plugin berjalan dengan akses akunmu.",
+            File::getSpecialLocation(File::globalApplicationsDirectory).getChildFile("Common Files/VST3"),dir?"*":"*.vst3");
+        chooser->launchAsync(FileBrowserComponent::openMode|(dir?FileBrowserComponent::canSelectDirectories:FileBrowserComponent::canSelectFiles),
+            [p=self(),restore](const FileChooser& fc){
+                if(!p||fc.getResult()==File{})return;
+                p->restoreSlot=restore;
+                p->scan.start(fc.getResult());p->scanning=true;p->say("Memindai VST3 di proses terpisah…");
+            });
+    }
+    void activate(const PluginDescription& d) {
+        int target=restoreSlot;restoreSlot=-1;
+        if(target<0) for(int id=Builtins;id<Max;++id)
+            if(!audio.rack.slots[id-Builtins].fx&&session.saved[id-Builtins].uid==d.createIdentifierString()){target=id;break;}
+        if(target<0)for(int id=Builtins;id<Max;++id)if(cfg.index(id)<0){target=id;break;}
+        if(target<0){say("Maksimal enam efek VST3. Hapus salah satu dulu.",true);return;}
+        int i=target-Builtins;auto& s=session.saved[i];auto& slot=audio.rack.slots[i];
+        if(s.uid.isNotEmpty()&&s.uid!=d.createIdentifierString()){say("ID plugin tidak cocok dengan preset.",true);return;}
+        audio.stop();
+        auto error=slot.load(audio.rack.formats,d);
+        if(error.isNotEmpty()){reopen();say(error,true);return;}
+        remember();
+        if(s.uid.isNotEmpty()&&s.state.getSize()>0)slot.fx->setStateInformation(s.state.getData(),int(s.state.getSize()));
+        s.uid=d.createIdentifierString();s.name=d.name;
+        if(cfg.index(target)<0){cfg.order[cfg.count++]=target;cfg.enabled[target]=true;}
+        refresh();adjust();reopen();filters.setViewPositionProportionately(0,1);say(d.name+" dimuat");
+    }
+    void settings(){
+        PopupMenu m,rat,attack,rel;
+        m.addSectionHeader("Kompresor");
+        for(int i:{1,2,3,4,6,8,12})rat.addItem(100+i,String(i)+" : 1",true,cfg.ratio==i);
+        for(int i:{1,3,5,10,20,50,100})attack.addItem(200+i,String(i)+" ms",true,cfg.attack==i);
+        for(int i:{20,50,80,130,200,350,500,1000})rel.addItem(500+i,String(i)+" ms",true,cfg.release==i);
+        m.addSubMenu("Rasio",rat);m.addSubMenu("Attack",attack);m.addSubMenu("Release",rel);
+        m.addSeparator();m.addItem(1,"Jalankan saat masuk Windows",true,autostart());
+        m.addItem(2,"Segarkan perangkat");m.addItem(3,"Statistik audio");m.addItem(4,"Simpan ke tray");m.addItem(5,"Keluar");
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&more),[p=self()](int v){
+            if(!p||!v)return;
+            if(v==1){if(!setAutostart(!autostart()))p->say("Windows menolak pengaturan startup",true);}
+            else if(v==2){p->devices();p->reopen();}
+            else if(v==3)p->stats();
+            else if(v==4){if(p->hide)p->hide();}
+            else if(v==5){if(p->exit)p->exit();}
+            else{
+                p->remember();if(v>=500)p->cfg.release=float(v-500);
+                else if(v>=200)p->cfg.attack=float(v-200);else p->cfg.ratio=float(v-100);
+                p->adjust();
+            }
+        });
+    }
+    double cpu0=processCPU(),wall0=Time::getMillisecondCounterHiRes();
+    double cpu()const {return (processCPU()-cpu0)*100000.0/(std::max(1.,Time::getMillisecondCounterHiRes()-wall0)*std::max(1,SystemStats::getNumCpus()));}
+    void stats(){
+        String text="CPU proses sejak dibuka   "+String(cpu(),2)+" %\nRAM saat ini   "+String(memoryMB(),1)+" MB\n";
+        if(auto* d=audio.io.get()){
+            int xruns=d->getXRunCount();
+            text+="Blok   "+String(audio.blocks.load())+"\nBlok ≥ 10 ms   "+String(audio.late.load())+
+                "\nXRun masukan   "+(xruns<0?String("N/A"):String(xruns))+
+                "\nBuffer   "+String(d->getCurrentBufferSizeSamples())+" sampel\nLatensi input / output dari driver   "+
+                String(d->getInputLatencyInSamples()/48.,1)+" / "+String(d->getOutputLatencyInSamples()/48.,1)+" ms";
+        }else text+="Audio tidak aktif.";
+        text+="\n\nAngka driver belum mencakup DSP, plugin, atau VB-CABLE.\nCtrl+Alt+B   "+String(keyOK?"Terdaftar":"Tidak tersedia");
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Statistik audio",text,"Tutup",this);
+    }
+    void timerCallback() override {
+        if(stopping()){if(exit)exit();return;}
+        if(scanning&&scan.tick()){
+            scanning=false;
+            if(scan.found.empty())say("Tidak ada efek VST3 yang dapat digunakan. Periksa file dan arsitektur x64.",true);
+            else {say(String((int)scan.found.size())+" efek ditemukan • "+String(scan.failed)+" gagal");pluginMenu();}
+        }
+        if(pending)publish();
+        if(++ticks>=40||listChanged){
+            ticks=0;
+            bool lost=wantsAudio&&(!audio.io||audio.bad.load()||!audio.io->isPlaying()||audio.blocks.load()==checkpoint);
+            bool refreshList=listChanged||lost;checkpoint=audio.blocks.load();
+            if(refreshList)devices();
+            if(lost||(wantsAudio&&(!audio.type||!audio.type->getDeviceNames(true).contains(session.mic)||
+                (session.cable.isNotEmpty()&&!audio.type->getDeviceNames(false).contains(session.cable)))))reopen();
+            if(audio.listen.error){audio.listen.enabled=false;audio.listen.error=false;left.monitor.setToggleState(false,dontSendNotification);
+                Stream::closeDevice(audio.monitor);say("Monitor terputus. Pilih ulang headphone.",true);}
+            for(auto& slot:audio.rack.slots)if(slot.failed)say("VST3 gagal diproses. Lepas plugin dari rantai.",true);
+        }
+        if(!audio.visible.load())return;
+        if(ticks%4==0)activity();
+        plot.update(audio);meters.in=audio.input;meters.out=audio.output;
+        meters.info=audio.io?String("48 kHz    CPU ")+String(cpu(),1)+"%    "+String(int(memoryMB()))+" MB":"Audio tidak aktif";
+        meters.repaint();
+    }
+    int split()const{return getWidth()<1000?208:244;}
+    void paint(Graphics& g)override{
+        using namespace colour;g.fillAll(base);
+        g.setColour(rail);g.fillRect(0,0,split(),getHeight());
+        g.drawImageWithin(logo(),12,5,76,44,RectanglePlacement::centred|RectanglePlacement::fillDestination);
+        title(g,{98,9,145,34},"Equalizer",20,true);
+        title(g,{split()+16,9,200,34},"EQ parametrik",20,true);
+        title(g,{split()+16,add.getY()-1,200,32},"Rantai filter",17,true);
+    }
+    void resized() override {
+        int w=getWidth(),h=getHeight(),x=split()+16,r=w-16,width=r-x;
+        int top=54,bottom=h-52;
+        meters.setBounds(0,bottom,w,52);
+        sidebar.setBounds(0,top,split(),bottom-top);
+        left.setSize(split()-(sidebar.getHeight()<542?10:0),542);
+        auto head=Rectangle<int>(x,11,width,30);
+        for(auto* b:{&help,&more,&bypass,&undo})b->setBounds(head.removeFromRight(w<930?94:104).reduced(3,0));
+        int graphH=std::clamp(int((bottom-top)*.4),112,330);
+        plot.setBounds(x,top,width,graphH);
+        auto knobs=Rectangle<int>(x,plot.getBottom()+6,width,28);
+        band.setBounds(knobs.removeFromLeft(94));knobs.removeFromLeft(8);
+        int third=knobs.getWidth()/3;
+        hz.setBounds(knobs.removeFromLeft(third));db.setBounds(knobs.removeFromLeft(third));q.setBounds(knobs);
+        int y=knobs.getBottom()+10;
+        vst.setBounds(r-90,y,90,29);add.setBounds(r-190,y,92,29);
+        filters.setBounds(x,y+34,width,std::max(40,bottom-y-64));list.setSize(width-12,std::max(38,cfg.count*38));
+        status.setBounds(x,bottom-29,width,26);
+    }
+};
+}

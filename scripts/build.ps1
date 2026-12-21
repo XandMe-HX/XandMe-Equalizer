@@ -22,6 +22,13 @@ function Invoke-AppCheck([string[]]$AppArgs) {
     if(-not $process.WaitForExit(60000)) { $process.Kill($true); throw "Timeout for $AppArgs" }
     if($process.ExitCode -ne 0) { throw "App check $AppArgs returned $($process.ExitCode)" }
 }
+$snapshots=Join-Path $PWD 'dist\ui'
+Invoke-AppCheck @('--check',$snapshots)
+Get-Content -LiteralPath (Join-Path $snapshots 'results.txt')
+$nsis=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'NSIS\makensis.exe'
+if(!(Test-Path -LiteralPath $nsis)){$nsis=(Get-Command makensis.exe -ErrorAction Stop).Source}
+Invoke-BuildStep $nsis @('/V3','packaging\Setup.nsi')
+if ($env:GITHUB_ACTIONS -eq 'true') { & ./scripts/uninstall-test.ps1 }
 $report=Join-Path $PWD 'dist\plugins.txt'
 foreach($name in 'GainPlugin','NoiseGatePlugin') {
     Invoke-BuildStep cmake @('--build','build','--config','Release','--target',($name+'_VST3'),'--parallel','3')
