@@ -1,0 +1,14 @@
+# Sumber dan lisensi
+
+Versi build dikunci di CMake. Tautan berikut diperiksa saat penyusunan proyek.
+
+- [JUCE 8.0.14, komit 2cdfca8](https://github.com/juce-framework/JUCE/tree/2cdfca8feb300fb424002ba2c2751569e5bacb64) dan [lisensi](https://github.com/juce-framework/JUCE/blob/8.0.14/LICENSE.md). Jalur AGPLv3 untuk pengembangan pribadi. Tidak menganggap pemilik punya lisensi komersial. Sebelum membagikan hasil ke orang lain, penuhi lisensi yang berlaku termasuk penyediaan source terkait atau pilih lisensi komersial yang sesuai. Repo privat sendiri tidak memenuhi kewajiban distribusi ke pihak luar.
+- [WASAPI Microsoft](https://learn.microsoft.com/en-us/windows/win32/coreaudio/wasapi) dan [implementasi Windows JUCE](https://github.com/juce-framework/JUCE/blob/8.0.14/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp). Perangkat mode shared 48 kHz. [WM_HOTKEY](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-hotkey), [Run per pengguna](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys).
+- [VST3 Steinberg](https://github.com/steinbergmedia/vst3sdk) dan [lisensi SDK yang dibawa JUCE](https://github.com/juce-framework/JUCE/blob/8.0.14/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt) MIT. VST adalah merek Steinberg. VST2 dimatikan. Lisensi setiap plugin tetap milik pembuatnya.
+- [GainPluginDemo](https://github.com/juce-framework/JUCE/blob/8.0.14/examples/Plugins/GainPluginDemo.h) dan [NoiseGatePluginDemo](https://github.com/juce-framework/JUCE/blob/8.0.14/examples/Plugins/NoiseGatePluginDemo.h) contoh JUCE berlisensi ISC, dikompilasi hanya untuk pengujian. Tidak disertakan dalam instalasi.
+- [Xiph RNNoise](https://github.com/xiph/rnnoise/tree/70f1d256acd4b34a572f999a05c87bf00b67730d) BSD 3-Clause, lihat [COPYING](https://github.com/xiph/rnnoise/blob/70f1d256acd4b34a572f999a05c87bf00b67730d/COPYING). Sumber mengikuti Makefile.am. Bobot dari media.xiph.org diperiksa SHA-256 sesuai model_version. Tidak ada pengunduhan model saat aplikasi berjalan.
+- [VB-CABLE](https://vb-audio.com/Cable/) donationware terpisah. Tidak disertakan, dipasang, diubah, atau dihapus aplikasi. Izin distribusinya tidak diasumsikan.
+- [OBS Studio](https://obsproject.com/kb/noise-suppression-filter) dan [filter compressor](https://obsproject.com/kb/compressor-filter) untuk perilaku dan istilah. Tidak menyalin kode OBS.
+- [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/) untuk peaking, notch, high-pass. Perhitungan biquad ditulis ulang di C++.
+- [NSIS](https://nsis.sourceforge.io/License), [mode pengguna](https://nsis.sourceforge.io/Reference/RequestExecutionLevel). Lisensi zlib/libpng untuk inti. Installer hanya memakai fitur standar dan kompresi zlib, tanpa plugin eksternal tambahan. [CMake](https://cmake.org/licensing/) BSD 3-Clause sebagai alat build.
+- Logo XandMe dari pemilik. Hak atas merek tidak dipindahkan. Tanpa koleksi ikon atau fon pihak ketiga.
