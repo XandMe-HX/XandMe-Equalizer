@@ -71,3 +71,16 @@ const void* logoBytes(int& count) {
     return LockResource(LoadResource(nullptr,res));
 }
 }
+
+namespace xm {
+const void* trayBytes(int& count) {
+    HRSRC resource=FindResourceW(nullptr,MAKEINTRESOURCEW(103),MAKEINTRESOURCEW(10));
+    if(!resource){count=0;return nullptr;}
+    count=int(SizeofResource(nullptr,resource));
+    return LockResource(LoadResource(nullptr,resource));
+}
+bool motionEnabled(){
+    BOOL allowed=TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&allowed,0)&&allowed;
+}
+}

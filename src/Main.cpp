@@ -5,7 +5,7 @@ public:
     Panel* panel=nullptr;
     Window():DocumentWindow("XandMe Equalizer",colour::base,allButtons) {
         setUsingNativeTitleBar(true);setResizable(true,true);setResizeLimits(800,398,4096,2304);
-        setIcon(logo());
+        setIcon(trayLogo());
         panel=new Panel;
         setContentOwned(panel,false);
         auto area=Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
@@ -17,7 +17,10 @@ public:
     }
     void conceal(){panel->audio.visible=false;setVisible(false);}
     void restore(){setMinimised(false);panel->audio.visible=true;setVisible(true);toFront(true);panel->activity();}
-    void closeButtonPressed() override{conceal();}
+    void closeButtonPressed() override{
+        if(panel){panel->audio.visible=false;panel->wantsAudio=false;panel->scan.cancel();panel->audio.stop();}
+        JUCEApplication::quit();
+    }
     void minimiseButtonPressed() override{conceal();}
     void minimisationStateChanged(bool mini) override{
         DocumentWindow::minimisationStateChanged(mini);if(panel)panel->audio.visible=!mini&&isVisible();
@@ -25,7 +28,7 @@ public:
 };
 struct Tray final : SystemTrayIconComponent {
     Window& window;
-    explicit Tray(Window& w):window(w){setIconImage(logo(),{});setIconTooltip("XandMe Equalizer | Klik untuk buka");}
+    explicit Tray(Window& w):window(w){setIconImage(trayLogo(),{});setIconTooltip("XandMe Equalizer | Klik untuk buka");}
     void mouseUp(const MouseEvent& e)override{
         if(!e.mods.isPopupMenu()){window.restore();return;}
         PopupMenu m;m.addItem(1,"Buka XandMe");m.addItem(2,"Bypass",true,window.panel->cfg.bypass);m.addItem(3,"Keluar");
@@ -44,7 +47,7 @@ class Application final : public JUCEApplication {
     std::unique_ptr<Measurement> bench;
 public:
     const String getApplicationName() override {return "XandMe Equalizer";}
-    const String getApplicationVersion() override {return "0.1.0";}
+    const String getApplicationVersion() override {return "0.2.0";}
     bool moreThanOneInstanceAllowed() override {return true;} // the same binary is used for isolated probes
     void initialise(const String&) override {
         auto args=getCommandLineParameterArray();
@@ -71,9 +74,10 @@ public:
         if(args.contains("--tray"))window->conceal();
         else{
             window->restore();
-            if(!window->panel->session.guided) window->panel->guide();
+            window->panel->entrance();
         }
     }
+    void systemRequestedQuit() override {if(window)window->closeButtonPressed();else quit();}
     void shutdown() override {
         cleanup();bench.reset();tray.reset();window.reset();LookAndFeel::setDefaultLookAndFeel(nullptr);
     }

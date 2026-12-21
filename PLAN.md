@@ -19,3 +19,11 @@ Proyek baru Windows 11 x64. Tidak memakai berkas, DSP, atau struktur VelionMicro
 - Tes install/uninstall dijalankan pada VM Windows sekali pakai agar instalasi pribadi dan plugin tidak disentuh. Pisahkan laporan pengujian komponen dan penerimaan pada perangkat pengguna.
 
 - Pada uji 60 detik, perangkat 44,1 kHz memakai 448 sampel per periode. Buka WASAPI pada laju default yang didukung dan konversi per 441 sampel ke 480 untuk DSP, dengan riwayat interpolasi tetap. Uji akumulasi sampel dan impuls pada buffer 448. Jangan ubah format sistem.
+
+## Revisi 22 Desember 2026
+
+1. Lanjutkan source dari build 2f7f328 tanpa mengulang prototipe atau benchmark kernel. Baca referensi desain Unslop tanpa memasang skill. Periksa perangkat dan jalur OBS secara lokal.
+2. Buat salinan koleksi khusus mic, tanpa menulis ke koleksi sumber. Pertahankan state ReaPlugs di OBS. Batasi input dan cegah loop audio. Petakan filter native yang kompatibel, jangan memuat DLL VST2 di XandMe.
+3. Ubah tampilan ke hitam putih, tema terang/gelap yang disimpan, garis grafik berkontras dan kontrol kaca sederhana. Siapkan mask alpha logo asli untuk ICO, tray dan aplikasi. Gerak singkat hanya saat membuka. X keluar sepenuhnya, minimize menyimpan ke tray.
+4. Uji perubahan pada Windows, dua tema dengan enam kombinasi ukuran dan skala, pemetaan OBS, VST3, proses tutup dan uninstall. Catat angka dari tes perangkat berkelanjutan dan sampel build tampilan terbaru terpisah.
+5. Terbitkan build uji di repo privat setelah lulus verifikasi otomatis. Jangan kirim koleksi pengguna, file konfigurasi OBS atau rekaman ke repo.

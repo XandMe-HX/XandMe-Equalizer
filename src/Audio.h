@@ -64,6 +64,16 @@ struct Listener final : AudioIODeviceCallback {
 inline bool cableName(const String& s) {
     return s.containsIgnoreCase("CABLE") && (s.containsIgnoreCase("Input")||s.containsIgnoreCase("VB-Audio"));
 }
+// A recording endpoint may still expose a desktop mix. Never select a
+// virtual cable, loopback or render mix as a microphone, even from a saved session.
+inline bool microphoneName(const String& name) {
+    auto s=name.trim().toLowerCase();
+    for(const char* banned:{"cable","stereo mix","stereo-mix","stereomix","what u hear","wave out",
+        "loopback","desktop audio","monitor of","speaker","voicemeeter","virtual output",
+        "rekam pemutaran","campuran stereo","mixagem","sndvol","stream mix","output capture"})
+        if(s.contains(banned))return false;
+    return s.contains("mic")||s.contains("mikrofon")||s.contains("headset")||s.contains("headphone input");
+}
 // One 10 ms block at each rate. Keep interpolation history and the trailing
 // source sample across blocks. The interpolator's first downsample consumes 479.
 struct RateBridge {
@@ -116,8 +126,13 @@ struct Stream final : AudioIODeviceCallback {
     String start(const Config& c) {
         stop();cfg=c;
         if(!type||mic.isEmpty())return "Pilih mikrofon aktif";
-        if(cableName(mic)||mic.containsIgnoreCase("CABLE Output"))return "Pilih mikrofon fisik agar tidak terjadi umpan balik";
+        if(!microphoneName(mic))return "Pilih mikrofon fisik agar tidak terjadi umpan balik";
         if(cable.isNotEmpty()&&!cableName(cable))return "Pilih CABLE Input";
+        if(cable.isNotEmpty()){
+            auto outputs=type->getDeviceNames(false);int normal=type->getDefaultDeviceIndex(false);
+            if(normal>=0&&normal<outputs.size()&&outputs[normal]==cable)
+                return "Kabel juga menerima audio Windows. Pilih speaker sebagai output Windows.";
+        }
         io.reset(type->createDevice(cable,mic));
         if(!io)return "Perangkat terputus. Menunggu sambungan";
         BigInteger chan,outputs;chan.setBit(0);

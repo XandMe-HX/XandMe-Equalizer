@@ -13,3 +13,5 @@ double memoryMB();
 }
 
 namespace xm {const void* logoBytes(int& count);}
+
+namespace xm {const void* trayBytes(int& count);bool motionEnabled();}

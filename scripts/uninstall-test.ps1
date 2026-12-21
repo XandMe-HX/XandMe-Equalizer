@@ -38,6 +38,21 @@ New-Item -ItemType Directory -Path $outside | Out-Null
 foreach($n in 'User.vst3','Personal.xmeq'){Set-Content -LiteralPath (Join-Path $outside $n) -Value 'keep'}
 Invoke-SetupTest (Resolve-Path 'dist/XandMe-Equalizer-Setup-x64.exe').Path '/S'
 $exe=Join-Path $program 'XandMe Equalizer.exe'
+# Exercise the normal native close handler in an isolated user profile.
+$timer=[Diagnostics.Stopwatch]::StartNew()
+$main=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+do {
+    Start-Sleep -Milliseconds 25
+    $main.Refresh()
+} while(!$main.HasExited -and !$main.MainWindowHandle -and $timer.ElapsedMilliseconds -lt 12000)
+if($main.HasExited -or !$main.MainWindowHandle){throw 'No visible main window'}
+$first=$timer.ElapsedMilliseconds
+Start-Sleep -Milliseconds 500
+$timer.Restart()
+if(!$main.CloseMainWindow() -or !$main.WaitForExit(10000) -or $main.ExitCode -ne 0){throw 'X did not end the process'}
+$elapsed=$timer.ElapsedMilliseconds
+Write-Output "WINDOW PASS visible_ms=$first close_ms=$elapsed"
+[ordered]@{visible_ms=$first;close_ms=$elapsed;exit_code=$main.ExitCode}|ConvertTo-Json|Set-Content dist/window.json
 $p=Start-Process -FilePath $exe -ArgumentList '--tray' -WindowStyle Hidden -PassThru
 Start-Sleep -Seconds 4
 if($p.HasExited){throw "Startup failed $($p.ExitCode)"}

@@ -19,15 +19,16 @@ struct Row final : Component {
     Row(){
         grip.setMouseCursor(MouseCursor::DraggingHandCursor);
         for(Component* c:std::array<Component*,7>{&grip,&on,&amount,&editor,&up,&down,&erase})addAndMakeVisible(*c);
-        erase.setColour(TextButton::textColourOffId,colour::red);
+        up.setComponentID("up");down.setComponentID("down");erase.setComponentID("del");
+        up.setTooltip("Naikkan");down.setTooltip("Turunkan");erase.setTooltip("Hapus filter");
     }
     void resized()override{
         auto r=getLocalBounds().reduced(2,3);
         grip.setBounds(r.removeFromLeft(20));
-        erase.setBounds(r.removeFromRight(62).reduced(2,0));
-        down.setBounds(r.removeFromRight(60).reduced(2,0));
-        up.setBounds(r.removeFromRight(52).reduced(2,0));
-        on.setBounds(r.removeFromLeft(std::min(183,r.getWidth()/2)));
+        erase.setBounds(r.removeFromRight(34).reduced(2,0));
+        down.setBounds(r.removeFromRight(34).reduced(2,0));
+        up.setBounds(r.removeFromRight(34).reduced(2,0));
+        on.setBounds(r.removeFromLeft(std::min(194,r.getWidth()/2)));
         amount.setBounds(r.reduced(6,0));
         editor.setBounds(r.reduced(6,0));
     }
@@ -97,7 +98,7 @@ struct FilterList final : Component {
     void paint(Graphics& g)override{
         if(!cfg.count)title(g,getLocalBounds(),"Belum ada filter. Pilih Tambah filter.");
         for(int i=1;i<cfg.count;++i){
-            g.setColour(colour::field);g.drawHorizontalLine(i*38,0.f,float(getWidth()));
+            g.setColour(colour::line.withAlpha(.17f));g.drawHorizontalLine(i*38,0.f,float(getWidth()));
         }
     }
 };
@@ -112,7 +113,10 @@ struct Left final : Component {
         presets.addItemList(StringArray{"Discord","Gaming","Streaming","Rekaman"},1);
         presets.setTextWhenNothingSelected("Kustom");
         for(Component* c:std::array<Component*,12>{&mic,&output,&phones,&presets,&start,&route,&load,&save,&rec,&a,&b,&monitor})addAndMakeVisible(*c);
-        start.setColour(TextButton::buttonColourId,colour::mint);start.setColour(TextButton::textColourOffId,colour::base);
+        route.setComponentID("link");
+        mic.setTooltip("Pilih mikrofon fisik. Sumber audio desktop disaring.");
+        output.setTooltip("CABLE Input meneruskan suara ke CABLE Output. Pilih speaker atau headphone sebagai output Windows.");
+        phones.setTooltip("Dengarkan melalui headphone untuk menghindari suara bocor ke mikrofon.");
         setSize(224,542);
     }
     void paint(Graphics& g) override{
@@ -120,7 +124,7 @@ struct Left final : Component {
         auto label=[&](int y,String s){title(g,{12,y,getWidth()-24,22},s,14,true,colour::muted);};
         label(10,"Mikrofon");label(74,"Keluaran virtual");label(216,"Preset suara");
         label(325,"Monitor headphone");label(433,"Bandingkan suara");
-        for(int y:{208,317,425}) {g.setColour(colour::field);g.drawHorizontalLine(y,12.f,getWidth()-12.f);}
+        for(int y:{208,317,425}) {g.setColour(colour::line.withAlpha(.27f));g.drawHorizontalLine(y,12.f,getWidth()-12.f);}
     }
     void resized()override{
         int x=12,w=getWidth()-24;

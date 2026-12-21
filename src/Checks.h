@@ -5,18 +5,24 @@
 namespace xm {
 inline int visualCheck(File path) {
     if(!stateChecks())return 30;
-    if(!logo().isValid())return 31;
+    if(!logo().isValid()||!trayLogo().isValid()||logo().getPixelAt(0,0).getAlpha()!=0||trayLogo().getPixelAt(0,0).getAlpha()!=0)return 31;
+    if(!microphoneName("Microphone (Realtek(R) Audio)")||!microphoneName("Headset Microphone")
+       ||microphoneName("Stereo Mix (Realtek)")||microphoneName("CABLE Output (Microphone)")
+       ||microphoneName("Desktop Audio")||microphoneName("Microphone Loopback")||microphoneName("Speakers"))return 63;
+    if(!obsChecks())return 64;
     if(!path.createDirectory().wasOk())return 32;
     auto p=std::make_unique<Panel>(true);
     auto& ui=*p;
-    for(int w:{1366,1920})for(int percent:{100,125,150}){
+    for(bool light:{true,false})for(int w:{1366,1920})for(int percent:{100,125,150}){
+        ui.setTheme(light);
         int h=w==1366?768:1080;
         const float scale=percent/100.f;
         ui.setSize(int(w/scale),int(h/scale)-80); // reserve logical space for the taskbar and title
         if(ui.filters.getBottom()>ui.status.getY()||ui.meters.getY()<ui.status.getBottom()
             ||ui.plot.getBottom()>ui.db.getY()||ui.plot.getWidth()<400||ui.filters.getHeight()%38!=0||ui.filters.getHeight()<38
-            ||ui.undo.getX()<ui.split()+170||ui.hz.getWidth()<110)return 33;
-        auto target=path.getChildFile(String(w)+"x"+String(h)+"-"+String(percent)+".png");
+            ||ui.undo.getX()<ui.split()+170||ui.hz.getWidth()<110||ui.obs.getX()<ui.split()+180
+            ||ui.obs.getRight()>ui.add.getX()||ui.mode.getRight()>ui.getWidth()||ui.plot.getHeight()<105)return 33;
+        auto target=path.getChildFile(String(w)+"x"+String(h)+"-"+String(percent)+(light?"-light.png":"-dark.png"));
         auto image=ui.createComponentSnapshot(ui.getLocalBounds(),true,scale);
         FileOutputStream out(target);out.setPosition(0);out.truncate();
         if(!out.openedOk()||!PNGImageFormat().writeImageToStream(image,out))return 34;
@@ -80,7 +86,7 @@ inline int visualCheck(File path) {
     a.cfg.bypass=false;a.cfg.enabled.fill(true);
     // RNNoise suppresses stationary broadband noise. Excite it with gliding voiced harmonics.
     // Measure the fully wet chain and its aligned parallel path independently, after warm-up.
-    String results="Session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
+    String results="12 snapshots, both themes, alpha mask, OBS filters, route rejection, session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
     results+="44.1 kHz, 448 frames: bypass adapter round trip ms="+String(bridgeMs,3)+" blocks="+String(int(a.blocks.load()))+"\n";
     bool ok=true;
     for(float mix:{100.f,50.f}){
@@ -177,7 +183,7 @@ struct Measurement final : DocumentWindow, private juce::Timer {
             if(!a.type){finish(53);return;}
             a.type->scanForDevices();
             for(auto name:a.type->getDeviceNames(true))
-                if(name.containsIgnoreCase("Realtek")&&name.containsIgnoreCase("Mic")){a.mic=name;break;}
+                if(name.containsIgnoreCase("Realtek")&&microphoneName(name)){a.mic=name;break;}
             if(a.mic.isEmpty()){report.replaceWithText("No Realtek microphone");finish(54);return;}
             ui.left.mic.addItem(a.mic,1);ui.left.mic.setSelectedId(1,dontSendNotification);
             auto err=a.start(ui.cfg);if(err.isNotEmpty()){report.replaceWithText(err);finish(55);return;}

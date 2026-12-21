@@ -7,12 +7,12 @@ struct Session {
     Config cfg=preset(0);
     std::array<Recall,plugins> saved;
     String mic,cable,headphones;
-    bool guided=false;
+    bool guided=false,light=false;
     String encode(bool local) const {
         XmlElement root("XANDME");
         root.setAttribute("schema",1);
         if(local) {
-            root.setAttribute("mic",mic);root.setAttribute("cable",cable);
+            root.setAttribute("light",int(light));root.setAttribute("mic",mic);root.setAttribute("cable",cable);
             root.setAttribute("headphones",headphones);root.setAttribute("guide",int(guided));
         }
         root.setAttribute("ratio",cfg.ratio);root.setAttribute("attack",cfg.attack);
@@ -40,9 +40,9 @@ struct Session {
         if(!root||!root->hasTagName("XANDME")||root->getStringAttribute("schema")!="1")return false;
         Session next;
         if(local){
-            next.mic=root->getStringAttribute("mic");next.cable=root->getStringAttribute("cable");
+            next.light=root->getBoolAttribute("light");next.mic=root->getStringAttribute("mic");next.cable=root->getStringAttribute("cable");
             next.headphones=root->getStringAttribute("headphones");next.guided=root->getBoolAttribute("guide");
-        }else{next.mic=mic;next.cable=cable;next.headphones=headphones;next.guided=guided;}
+        }else{next.light=light;next.mic=mic;next.cable=cable;next.headphones=headphones;next.guided=guided;}
         auto& c=next.cfg;
         auto number=[](const XmlElement& e,const String& name)->float{
             String s=e.getStringAttribute(name).trim();

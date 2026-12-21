@@ -2,34 +2,51 @@
 #include "State.h"
 #include "Platform.h"
 
-
 namespace xm {
 namespace colour {
-inline const Colour base{0xff10141c},rail{0xff191f2b},field{0xff242e40},ink{0xfff0f4f9},muted{0xffb0bdce},
-    mint{0xff61e6bf},line{0xff8395ab},amber{0xfff9be66},red{0xffff838b};
+inline Colour base{0xff0c0c0d},rail{0xff151516},field{0xff242425},ink{0xfff6f6f6},muted{0xffb4b4b6},
+    line{0xff808082},amber{0xffeec479},red{0xffff8585};
+inline void palette(bool light){
+    base=Colour(light?0xfffafafa:0xff0c0c0d);rail=Colour(light?0xffefeff0:0xff151516);
+    field=Colour(light?0xffffffff:0xff242425);ink=Colour(light?0xff121213:0xfff6f6f6);
+    muted=Colour(light?0xff525255:0xffb4b4b6);line=Colour(light?0xff717174:0xff808082);
+    amber=Colour(light?0xff924905:0xffeec479);red=Colour(light?0xffb42024:0xffff8585);
+}
 }
 inline Image logo(){int size=0;const auto* ptr=logoBytes(size);return ptr?ImageCache::getFromMemory(ptr,size):Image{};}
-// Preserve the original ICO for Windows. Render the white wordmark on the sidebar colour.
-inline Image headerMark(){
-    auto src=logo();if(!src.isValid())return {};
-    Image out(Image::ARGB,src.getWidth(),src.getHeight(),true);
-    Image::BitmapData pixels(out,Image::BitmapData::writeOnly);
-    for(int y=0;y<src.getHeight();++y)for(int x=0;x<src.getWidth();++x){
-        auto c=src.getPixelAt(x,y);
-        pixels.setPixelColour(x,y,Colours::white.withAlpha(c.getBrightness()*c.getFloatAlpha()));
-    }
-    return out;
-}
+inline Image trayLogo(){int size=0;const auto* ptr=trayBytes(size);return ptr?ImageCache::getFromMemory(ptr,size):Image{};}
+inline Image headerMark(){return logo().getClippedImage({0,64,256,128});}
 inline Font font(float size=15.f,bool bold=false){return Font(FontOptions("Segoe UI",size,bold?Font::bold:Font::plain));}
+inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool focus=false){
+    if(r.isEmpty())return;
+    const auto top=body.interpolatedWith(Colours::white,.055f);
+    g.setGradientFill(ColourGradient(top,r.getX(),r.getY(),body,r.getX(),r.getBottom(),false));
+    g.fillRoundedRectangle(r,radius);
+    g.setGradientFill(ColourGradient(colour::line.withAlpha(.48f),r.getX(),r.getY(),
+                                      colour::line.withAlpha(.21f),r.getX(),r.getBottom(),false));
+    if(focus)g.setColour(colour::ink);
+    g.drawRoundedRectangle(r,radius,focus?1.7f:1.f);
+}
 struct Theme final : LookAndFeel_V4 {
-    Theme(){
+    Theme(){setDefaultSansSerifTypefaceName("Segoe UI");apply(false);}
+    void apply(bool light){
         using namespace colour;
-        setDefaultSansSerifTypefaceName("Segoe UI");
+        palette(light);
+        setColour(AlertWindow::backgroundColourId,rail);
+        setColour(AlertWindow::textColourId,ink);
+        setColour(AlertWindow::outlineColourId,line);
+        setColour(TooltipWindow::textColourId,ink);
+        setColour(TooltipWindow::backgroundColourId,rail);
+        setColour(TooltipWindow::outlineColourId,line);
+        setColour(TextEditor::backgroundColourId,field);
+        setColour(TextEditor::textColourId,ink);
+        setColour(TextEditor::highlightColourId,line.withAlpha(.4f));
+        setColour(TextEditor::highlightedTextColourId,ink);
         setColour(ResizableWindow::backgroundColourId,base);
         setColour(ScrollBar::thumbColourId,line);
         setColour(Label::textColourId,ink);
         setColour(TextButton::buttonColourId,field);
-        setColour(TextButton::buttonOnColourId,mint);
+        setColour(TextButton::buttonOnColourId,ink);
         setColour(TextButton::textColourOffId,ink);
         setColour(TextButton::textColourOnId,base);
         setColour(ComboBox::textColourId,ink);
@@ -38,28 +55,79 @@ struct Theme final : LookAndFeel_V4 {
         setColour(ComboBox::arrowColourId,muted);
         setColour(PopupMenu::backgroundColourId,rail);
         setColour(PopupMenu::textColourId,ink);
-        setColour(PopupMenu::highlightedBackgroundColourId,mint);
+        setColour(PopupMenu::highlightedBackgroundColourId,ink);
         setColour(PopupMenu::highlightedTextColourId,base);
-        setColour(Slider::textBoxBackgroundColourId,field);
+        setColour(Slider::textBoxBackgroundColourId,Colours::transparentBlack);
         setColour(Slider::textBoxTextColourId,ink);
-        setColour(Slider::textBoxOutlineColourId,line);
-        setColour(Slider::trackColourId,mint);
-        setColour(Slider::thumbColourId,mint);
+        setColour(Slider::textBoxOutlineColourId,Colours::transparentBlack);
+        setColour(Slider::trackColourId,ink);
+        setColour(Slider::thumbColourId,ink);
         setColour(Slider::backgroundColourId,line);
         setColour(ToggleButton::textColourId,ink);
-        setColour(ToggleButton::tickColourId,mint);
+        setColour(ToggleButton::tickColourId,ink);
         setColour(ToggleButton::tickDisabledColourId,line);
-        setColour(TextEditor::focusedOutlineColourId,mint);
+        setColour(TextEditor::focusedOutlineColourId,ink);
     }
-    Font getTextButtonFont(TextButton&,int) override{return font(15,true);}
-    Font getComboBoxFont(ComboBox&) override{return font();}
+    Font getTextButtonFont(TextButton&,int) override{return font(14.8f,true);}
+    Font getComboBoxFont(ComboBox&) override{return font(15);}
+    void drawComboBox(Graphics& g,int w,int h,bool down,int,int,int,int,ComboBox& box)override{
+        using namespace colour;
+        glass(g,box.getLocalBounds().toFloat().reduced(1),down?field.interpolatedWith(ink,.09f):field,7,box.hasKeyboardFocus(true));
+        float x=w-16.f,y=h*.5f;
+        g.setColour(muted);g.drawLine(x-4,y-2,x,y+2,1.5f);g.drawLine(x,y+2,x+4,y-2,1.5f);
+    }
     void drawButtonBackground(Graphics& g,Button& b,const Colour& bg,bool hover,bool down) override{
+        using namespace colour;
         auto r=b.getLocalBounds().toFloat().reduced(1);
-        g.setColour(bg.withMultipliedBrightness(down?.8f:hover?1.2f:1.f).withMultipliedAlpha(b.isEnabled()?1.f:.6f));
-        g.fillRoundedRectangle(r,6);
         const bool focus=b.hasKeyboardFocus(true);
-        g.setColour(focus?colour::mint:colour::line.withAlpha(b.isEnabled()?1.f:.45f));
-        g.drawRoundedRectangle(r,6,focus?2.f:1.f);
+        if(b.getComponentID().isNotEmpty()&&!hover&&!down&&!focus&&!b.getToggleState())return;
+        auto fill=bg.interpolatedWith(b.getToggleState()||bg==ink?base:ink,down?.15f:hover?.08f:0.f);
+        if(bg==ink||b.getToggleState()){
+            g.setColour(fill);g.fillRoundedRectangle(r,7);
+            if(focus){g.setColour(base);g.drawRoundedRectangle(r.reduced(2),5,1);}
+        }else glass(g,r,fill.withMultipliedAlpha(b.isEnabled()?1.f:.48f),7,focus);
+    }
+    void drawButtonText(Graphics& g,TextButton& b,bool hover,bool down)override{
+        auto id=b.getComponentID();
+        if(id!="up"&&id!="down"&&id!="del"&&id!="theme"){
+            LookAndFeel_V4::drawButtonText(g,b,hover,down);return;
+        }
+        float x=b.getWidth()*.5f,y=b.getHeight()*.5f;
+        g.setColour((id=="del"&&hover?colour::red:colour::ink).withAlpha(b.isEnabled()?(hover?1.f:.78f):.28f));
+        if(id=="theme"){
+            if(colour::base.getBrightness()>.5f){
+                Path moon;moon.startNewSubPath(x+1,y-8);moon.cubicTo(x-11,y-7,x-9,y+10,x+2,y+7);
+                moon.quadraticTo(x+6,y+6,x+7,y+2);moon.cubicTo(x+1,y+4,x-3,y-3,x+1,y-8);
+                moon.closeSubPath();g.strokePath(moon,PathStrokeType(1.6f));
+            }else{
+                g.drawEllipse(x-4,y-4,8,8,1.5f);
+                for(int i=0;i<8;++i){auto a=float(i*pi/4);auto dx=std::cos(a),dy=std::sin(a);g.drawLine(x+6*dx,y+6*dy,x+9*dx,y+9*dy,1.4f);}
+            }
+        }else if(id=="del"){
+            g.drawLine(x-6,y-4,x+6,y-4,1.4f);g.drawLine(x-2,y-6,x+2,y-6,1.4f);
+            g.drawRoundedRectangle(x-4,y-4,8,10,1.3f,1.4f);
+        }else{
+            float sign=id=="up"?1.f:-1.f;
+            g.drawLine(x-4.5f,y+2*sign,x,y-2.5f*sign,1.6f);g.drawLine(x,y-2.5f*sign,x+4.5f,y+2*sign,1.6f);
+        }
+    }
+    void drawToggleButton(Graphics& g,ToggleButton& b,bool hover,bool)override{
+        using namespace colour;
+        float y=b.getHeight()*.5f;
+        const bool on=b.getToggleState();
+        g.setColour(on?ink:line.withAlpha(hover?.9f:.6f));g.fillRoundedRectangle(2,y-8,29,16,8);
+        g.setColour(on?base:rail);g.fillEllipse(on?17.f:4.f,y-6,12,12);
+        g.setColour(b.isEnabled()&&on?ink:muted);g.setFont(font(15));
+        g.drawText(b.getButtonText(),40,0,b.getWidth()-41,b.getHeight(),Justification::centredLeft,true);
+        if(b.hasKeyboardFocus(true)){g.setColour(ink);g.drawRoundedRectangle(b.getLocalBounds().toFloat().reduced(1),5,1);}
+    }
+    void drawLinearSlider(Graphics& g,int x,int y,int w,int h,float pos,float,float,Slider::SliderStyle,Slider& s)override{
+        using namespace colour;
+        float cy=y+h*.5f;
+        g.setColour(line.withAlpha(.46f));g.fillRoundedRectangle(float(x),cy-1.5f,float(w),3,1.5f);
+        g.setColour(ink.withAlpha(s.isEnabled()?.85f:.24f));g.fillRoundedRectangle(float(x),cy-1.5f,std::max(0.f,pos-x),3,1.5f);
+        if(s.hasKeyboardFocus(true)||s.isMouseOverOrDragging()){g.setColour(ink.withAlpha(.2f));g.fillEllipse(pos-9,cy-9,18,18);}
+        g.setColour(s.isEnabled()?ink:line);g.fillEllipse(pos-5,cy-5,10,10);
     }
 };
 inline void title(Graphics& g,Rectangle<int> r,const String& text,float size=15,bool strong=false,
@@ -83,7 +151,7 @@ struct Graph final : Component {
     int next=0;
     Path response;
     std::array<float,10> handles{};
-    float dragGain=0;
+    float dragGain=0,reveal=1;
     std::function<void()> selected,begin,change;
     explicit Graph(Config& c):config(c){
         setTitle("Respons EQ dan spektrum mikrofon"); setMouseCursor(MouseCursor::CrosshairCursor);
@@ -123,7 +191,8 @@ struct Graph final : Component {
     void paint(Graphics& g) override{
         using namespace colour;
         auto a=area();if(a.isEmpty())return;
-        g.setColour(rail);g.fillRoundedRectangle(getLocalBounds().toFloat(),6);
+        glass(g,getLocalBounds().toFloat().reduced(1),rail,12);
+        if(reveal<1)g.reduceClipRegion(0,0,int(getWidth()*reveal),getHeight());
         for(int v:{-12,0,12}){
             float y=yFor(v);g.setColour(v==0?line.withAlpha(.65f):line.withAlpha(.23f));
             g.drawHorizontalLine(int(y),a.getX(),a.getRight());
@@ -141,13 +210,18 @@ struct Graph final : Component {
             spectrum.lineTo(x,a.getBottom()-a.getHeight()*y);
         }
         spectrum.lineTo(a.getRight(),a.getBottom());spectrum.closeSubPath();
-        g.setColour(mint.withAlpha(.18f));g.fillPath(spectrum);
-        g.setColour(config.active(Eq)?mint:muted);g.strokePath(response,PathStrokeType(2.f));
+        g.setGradientFill(ColourGradient(ink.withAlpha(.39f),0,a.getY(),ink.withAlpha(.045f),0,a.getBottom(),false));
+        g.fillPath(spectrum);
+        Path fill(response);
+        fill.lineTo(a.getRight(),a.getBottom());fill.lineTo(a.getX(),a.getBottom());fill.closeSubPath();
+        g.setGradientFill(ColourGradient(ink.withAlpha(.12f),0,a.getCentreY(),ink.withAlpha(0.f),0,a.getBottom(),false));
+        g.fillPath(fill);
+        g.setColour(config.active(Eq)?ink:muted);g.strokePath(response,PathStrokeType(2.f));
         for(int i=0;i<10;++i){
             auto b=config.bands[i];float x=xFor(b.hz),y=handles[i];
-            g.setColour(i==band?mint:rail);g.fillEllipse(x-5,y-5,10,10);
-            g.setColour(config.active(Eq)?mint:muted);g.drawEllipse(x-5,y-5,10,10,2);
-            if(i==band)g.drawEllipse(x-8,y-8,16,16,1);
+            g.setColour(i==band?ink:rail);g.fillEllipse(x-5,y-5,10,10);
+            g.setColour(config.active(Eq)?ink:muted);g.drawEllipse(x-5,y-5,10,10,2);
+            if(i==band){g.drawEllipse(x-8,y-8,16,16,1);g.setColour(ink.withAlpha(.15f));g.fillEllipse(x-11,y-11,22,22);}
         }
     }
     void mouseDown(const MouseEvent& e)override{
@@ -172,13 +246,13 @@ struct Meters final : Component {
     String info;
     void paint(Graphics& g) override{
         using namespace colour;
-        g.fillAll(rail);int w=getWidth();int last=w<980?190:248;
+        g.fillAll(rail);g.setColour(line.withAlpha(.3f));g.drawHorizontalLine(0,0.f,float(getWidth()));int w=getWidth();int last=w<980?190:248;
         auto bar=[&](int y,float value,String name){
             float db=decibels(value);int start=92,len=w-last-start-86;
             title(g,{16,y-5,76,20},name,14,true);
             for(int i=0;i<60;++i){
-                g.setColour(i>=db+60?field:i>=57?red:i>=48?amber:mint);
-                g.fillRect(float(start+i*len/60),float(y),float(len/60-1),9.f);
+                g.setColour(i>=db+60?line.withAlpha(.26f):i>=57?red:i>=48?amber:ink);
+                g.fillRect(start+i*len/60.f,float(y)+1.f,len/60.f-1.5f,7.f);
             }
             title(g,{w-last-82,y-6,76,20},(db<=-90?String("-inf"):String(db,1))+" dB",14,false,muted,Justification::centredRight);
         };

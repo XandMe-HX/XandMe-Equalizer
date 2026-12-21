@@ -1,2 +1,4 @@
 101 ICON "XandMe.ico"
 102 RCDATA "XandMe.png"
+
+103 RCDATA "Tray.png"

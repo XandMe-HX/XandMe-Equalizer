@@ -44,7 +44,7 @@ Section
   CreateShortcut "$SMPROGRAMS\XandMe Equalizer.lnk" "$INSTDIR\XandMe Equalizer.exe"
   CreateShortcut "$DESKTOP\XandMe Equalizer.lnk" "$INSTDIR\XandMe Equalizer.exe"
   WriteRegStr HKCU "${ARP}" "DisplayName" "XandMe Equalizer"
-  WriteRegStr HKCU "${ARP}" "DisplayVersion" "0.1.0"
+  WriteRegStr HKCU "${ARP}" "DisplayVersion" "0.2.0"
   WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\XandMe Equalizer.exe"
   WriteRegStr HKCU "${ARP}" "Publisher" "XandMe"
   WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
