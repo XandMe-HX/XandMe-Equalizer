@@ -27,3 +27,11 @@ Proyek baru Windows 11 x64. Tidak memakai berkas, DSP, atau struktur VelionMicro
 3. Ubah tampilan ke hitam putih, tema terang/gelap yang disimpan, garis grafik berkontras dan kontrol kaca sederhana. Siapkan mask alpha logo asli untuk ICO, tray dan aplikasi. Gerak singkat hanya saat membuka. X keluar sepenuhnya, minimize menyimpan ke tray.
 4. Uji perubahan pada Windows, dua tema dengan enam kombinasi ukuran dan skala, pemetaan OBS, VST3, proses tutup dan uninstall. Catat angka dari tes perangkat berkelanjutan dan sampel build tampilan terbaru terpisah.
 5. Terbitkan build uji di repo privat setelah lulus verifikasi otomatis. Jangan kirim koleksi pengguna, file konfigurasi OBS atau rekaman ke repo.
+
+## Penyesuaian setelah pengukuran
+
+Pada detik ke-119 pengukuran Realtek versi 0eb53da, CPU kumulatif 5,095%, RAM 119,91 MB. Satu blok terlambat dan satu peringatan diskontinuitas sudah tercatat di sampel pertama. Ubah hanya bagian yang perlu untuk pengujian lanjutan.
+
+1. Simpan gambar kisi dan kurva pada skala fisik layar. Bangun ulang jika ukuran, tema, band atau konfigurasi berubah. Perbarui spektrum sesuai data dan kurangi panggilan statistik sistem.
+2. Jalankan satu blok RNNoise dengan state sementara sebelum memulai callback. Buang state dan hasil pemanasan. Jangan mengabaikan atau menghapus peringatan XRun saat startup.
+3. Periksa durasi dan kondisi input dari sampel berkala. Uji ulang dengan gambar, data audio, plugin dan installer dari build kandidat yang sama. Pisahkan hasil percobaan awal dari hasil versi yang dirilis.

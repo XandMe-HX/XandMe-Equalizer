@@ -77,7 +77,7 @@ public:
             window->panel->entrance();
         }
     }
-    void systemRequestedQuit() override {if(window)window->closeButtonPressed();else quit();}
+    void systemRequestedQuit() override {if(window)window->closeButtonPressed();else if(bench)bench->closeButtonPressed();else quit();}
     void shutdown() override {
         cleanup();bench.reset();tray.reset();window.reset();LookAndFeel::setDefaultLookAndFeel(nullptr);
     }

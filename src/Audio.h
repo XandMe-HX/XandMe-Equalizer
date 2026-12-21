@@ -148,6 +148,14 @@ struct Stream final : AudioIODeviceCallback {
             stop();return "WASAPI gagal. Cek izin mikrofon dan format 48 kHz. "+error;
         }
         period=int(io->getCurrentSampleRate()/100);
+        // Touch the model's code and weights before the first real-time callback.
+        // Discard the whole temporary state so no calibration signal reaches the user.
+        if(c.active(Denoise)){
+            Engine warm;Config noiseOnly;noiseOnly.enabled.fill(false);noiseOnly.enabled[Denoise]=true;
+            Block samples{};
+            for(int i=0;i<N;++i)samples[i]=float(.1*std::sin(2*pi*i/240));
+            warm.run(noiseOnly,samples);
+        }
         dsp=std::make_unique<Engine>();
         io->start(this);
         if(!io->isPlaying()){stop();return "Mikrofon gagal dimulai";}

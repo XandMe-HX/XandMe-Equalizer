@@ -28,6 +28,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     std::atomic<bool> listChanged{false};
     bool keyOK=false;
     int ticks=0,restoreSlot=-1;
+    unsigned meterTick=0;
     unsigned checkpoint=0;
     std::function<void()> hide,exit;
     Component::SafePointer<Panel> self(){return this;}
@@ -162,7 +163,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         listChanged=false;
     }
     void reopen(){
-        audio.stop();pending=false;audio.mic=session.mic;audio.cable=session.cable;audio.headphones=session.headphones;
+        audio.stop();pending=false;meterTick=0;audio.mic=session.mic;audio.cable=session.cable;audio.headphones=session.headphones;
         String error;
         if(wantsAudio){
             if(!audio.type||!audio.type->getDeviceNames(true).contains(audio.mic)||
@@ -422,9 +423,15 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         }
         if(!audio.visible.load()||(!preview&&!audio.io))return;
         if(++ticks>=4){activity();ticks=0;}
-        plot.update(audio);meters.in=audio.input;meters.out=audio.output;
-        meters.info=audio.io?String("DSP 48 kHz   CPU ")+String(cpu(),1)+"%    "+String(int(memoryMB()))+" MB":"Audio tidak aktif";
-        meters.repaint();
+        plot.update(audio);
+        const float peakIn=audio.input.load(),peakOut=audio.output.load();
+        bool redraw=peakIn!=meters.in||peakOut!=meters.out;
+        meters.in=peakIn;meters.out=peakOut;
+        if(meterTick++%10==0){
+            auto line=audio.io?String("DSP 48 kHz   CPU ")+String(cpu(),1)+"%    "+String(int(memoryMB()))+" MB":"Audio tidak aktif";
+            redraw|=meters.info!=line;meters.info=line;
+        }
+        if(redraw)meters.repaint();
     }
     int split()const{return getWidth()<1000?214:getWidth()<1300?248:280;}
     void paint(Graphics& g)override{

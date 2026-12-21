@@ -28,6 +28,16 @@ inline int visualCheck(File path) {
         if(!out.openedOk()||!PNGImageFormat().writeImageToStream(image,out))return 34;
         out.flush();
     }
+    // Invalidate the cached response after a band change, a drag and a theme switch.
+    auto inspect=[&]{
+        auto img=ui.plot.createComponentSnapshot(ui.plot.getLocalBounds(),true,1.f);
+        return img.isValid()&&ui.plot.cachedBand==ui.plot.band&&ui.plot.cachedBase==colour::base;
+    };
+    ui.plot.band=4;if(!inspect())return 65;
+    ui.plot.rebuild();if(ui.plot.cachedBand!=-1||!inspect())return 66;
+    ui.setTheme(true);if(!inspect())return 67;
+    ui.setTheme(false);if(!inspect())return 68;
+    ui.plot.band=5;
     ui.toggle();if(!ui.cfg.bypass)return 35;
     ui.undoLast();if(ui.cfg.bypass)return 36;
     ui.list.shift(Eq,-1);if(ui.cfg.index(Eq)!=Eq-1)return 37;
@@ -86,7 +96,7 @@ inline int visualCheck(File path) {
     a.cfg.bypass=false;a.cfg.enabled.fill(true);
     // RNNoise suppresses stationary broadband noise. Excite it with gliding voiced harmonics.
     // Measure the fully wet chain and its aligned parallel path independently, after warm-up.
-    String results="12 snapshots, both themes, alpha mask, OBS filters, route rejection, session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
+    String results="12 snapshots, chart invalidation, both themes, alpha mask, OBS filters, route rejection, session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
     results+="44.1 kHz, 448 frames: bypass adapter round trip ms="+String(bridgeMs,3)+" blocks="+String(int(a.blocks.load()))+"\n";
     bool ok=true;
     for(float mix:{100.f,50.f}){
@@ -176,6 +186,12 @@ struct Measurement final : DocumentWindow, private juce::Timer {
         if(!report.getParentDirectory().createDirectory().wasOk()||report.exists()){finish(52);return;}
         auto& a=ui.audio;
         ui.cfg=preset(2);ui.cfg.enabled.fill(true);ui.refresh();
+        ui.left.presets.setSelectedId(3,dontSendNotification);
+        ui.left.start.setButtonText("Pengujian berjalan");
+        ui.left.start.setEnabled(false);
+        // A keyboard shortcut on a test control must not restart the stream.
+        ui.left.start.onClick=nullptr;ui.left.presets.onChange=nullptr;
+        ui.left.mic.onChange=nullptr;ui.left.phones.onChange=nullptr;ui.left.output.onChange=nullptr;
         const String label=live?"Tes mikrofon Realtek tanpa rekaman":"Tes sintetis tanpa mikrofon";
         setName(label);ui.say(label+" | Tutup untuk berhenti");
         setVisible(true);
@@ -194,6 +210,7 @@ struct Measurement final : DocumentWindow, private juce::Timer {
     void timerCallback()override{
         auto& a=ui.audio;
         const double elapsed=(Time::getMillisecondCounterHiRes()-start)*.001;
+        if(live&&(!a.io||!a.io->isPlaying()||a.bad)){finish(57);return;}
         if(!live){
             for(int k=0;k<30&&a.blocks.load()<unsigned(elapsed*100);++k){
                 int base=int(a.blocks.load())*N;

@@ -149,21 +149,29 @@ struct Graph final : Component {
     std::array<float,4096> bins{};
     std::array<float,1025> levels{};
     int next=0;
-    Path response;
+    Path response,spectrum;
+    Image chart;
+    Colour cachedBase;
+    int cachedBand=-1;
+    std::vector<float> fftIndex;
     std::array<float,10> handles{};
     float dragGain=0,reveal=1;
     std::function<void()> selected,begin,change;
     explicit Graph(Config& c):config(c){
-        setTitle("Respons EQ dan spektrum mikrofon"); setMouseCursor(MouseCursor::CrosshairCursor);
+        setOpaque(true);setTitle("Respons EQ dan spektrum mikrofon"); setMouseCursor(MouseCursor::CrosshairCursor);
         setDescription("Pilih band, lalu atur frekuensi, penguatan, dan Q dengan kontrol di bawah.");
     }
     Rectangle<float> area() const {return getLocalBounds().toFloat().reduced(0,2).withTrimmedLeft(38).withTrimmedRight(18).withTrimmedTop(10).withTrimmedBottom(22);}
     float xFor(float hz) const {return area().getX()+std::log10(hz/20.f)*area().getWidth()/3;}
     float yFor(double gain) const {return area().getCentreY()-float(gain)*area().getHeight()/30.f;}
     float freq(float x) const {return std::clamp(20.f*std::pow(1000.f,(x-area().getX())/area().getWidth()),20.f,20000.f);}
-    void resized() override{rebuild();}
+    void resized() override{
+        auto a=area();fftIndex.clear();
+        for(int i=0;i<int(a.getWidth());i+=2)fftIndex.push_back(freq(a.getX()+i)*2048/rate);
+        spectrum.preallocateSpace(int(fftIndex.size())*3+12);rebuild();
+    }
     void rebuild(){
-        response.clear();auto a=area();if(a.isEmpty())return;
+        cachedBand=-1;response.clear();auto a=area();if(a.isEmpty())return;
         std::array<Biquad,10> filters;
         for(int i=0;i<10;++i) filters[i].set(Eq,config.bands[i]);
         auto curve=[&](float hz){
@@ -185,14 +193,19 @@ struct Graph final : Component {
         bins.fill(0);for(int i=0;i<2048;++i)bins[i]=ring[(next+i)%2048];
         window.multiplyWithWindowingTable(bins.data(),2048);
         fft.performFrequencyOnlyForwardTransform(bins.data(),true);
-        for(int i=0;i<=1024;++i)levels[i]=std::max(levels[i]*.87f,std::clamp((decibels(bins[i]/1024)+90)/90,0.f,1.f));
-        repaint();
+        bool changed=false;
+        for(int i=0;i<=1024;++i){
+            float level=std::max(levels[i]*.87f,std::clamp((decibels(bins[i]/1024)+90)/90,0.f,1.f));
+            if(level<.001f)level=0;
+            changed|=level!=levels[i];levels[i]=level;
+        }
+        if(changed)repaint(area().getSmallestIntegerContainer().expanded(2));
     }
-    void paint(Graphics& g) override{
+    void drawChart(Graphics& g) {
         using namespace colour;
-        auto a=area();if(a.isEmpty())return;
+        auto a=area();
+        g.fillAll(base);
         glass(g,getLocalBounds().toFloat().reduced(1),rail,12);
-        if(reveal<1)g.reduceClipRegion(0,0,int(getWidth()*reveal),getHeight());
         for(int v:{-12,0,12}){
             float y=yFor(v);g.setColour(v==0?line.withAlpha(.65f):line.withAlpha(.23f));
             g.drawHorizontalLine(int(y),a.getX(),a.getRight());
@@ -203,15 +216,6 @@ struct Graph final : Component {
             g.drawVerticalLine(int(x),a.getY(),a.getBottom());
             title(g,{int(x)-18,int(a.getBottom()),36,20},h>=1000?String(h/1000)+"k":String(h),13,false,muted,Justification::centred);
         }
-        Path spectrum;spectrum.startNewSubPath(a.getX(),a.getBottom());
-        for(int i=0;i<int(a.getWidth());i+=2){
-            float x=a.getX()+i;float k=freq(x)*2048/rate;int j=int(k);
-            float y=levels[j]+(k-j)*(levels[j+1]-levels[j]);
-            spectrum.lineTo(x,a.getBottom()-a.getHeight()*y);
-        }
-        spectrum.lineTo(a.getRight(),a.getBottom());spectrum.closeSubPath();
-        g.setGradientFill(ColourGradient(ink.withAlpha(.39f),0,a.getY(),ink.withAlpha(.045f),0,a.getBottom(),false));
-        g.fillPath(spectrum);
         Path fill(response);
         fill.lineTo(a.getRight(),a.getBottom());fill.lineTo(a.getX(),a.getBottom());fill.closeSubPath();
         g.setGradientFill(ColourGradient(ink.withAlpha(.12f),0,a.getCentreY(),ink.withAlpha(0.f),0,a.getBottom(),false));
@@ -223,6 +227,34 @@ struct Graph final : Component {
             g.setColour(config.active(Eq)?ink:muted);g.drawEllipse(x-5,y-5,10,10,2);
             if(i==band){g.drawEllipse(x-8,y-8,16,16,1);g.setColour(ink.withAlpha(.15f));g.fillEllipse(x-11,y-11,22,22);}
         }
+    }
+    void paint(Graphics& g) override{
+        using namespace colour;
+        auto a=area();
+        if(a.isEmpty()){g.fillAll(base);return;}
+        // Only the spectrum changes when the microphone is running.
+        float scale=std::clamp(g.getInternalContext().getPhysicalPixelScaleFactor(),1.f,2.f);
+        int w=int(std::ceil(scale*getWidth())),h=int(std::ceil(scale*getHeight()));
+        if(!chart.isValid()||chart.getWidth()!=w||chart.getHeight()!=h||cachedBand!=band||cachedBase!=base){
+            if(chart.getWidth()!=w||chart.getHeight()!=h)chart=Image(Image::RGB,w,h,true);
+            if(!chart.isValid()){drawChart(g);return;}
+            Graphics layer(chart);
+            layer.addTransform(AffineTransform::scale(scale));drawChart(layer);
+            cachedBand=band;cachedBase=base;
+        }
+        if(reveal<1){g.fillAll(base);g.reduceClipRegion(0,0,int(getWidth()*reveal),getHeight());}
+        g.drawImageTransformed(chart,AffineTransform::scale(1.f/scale));
+        if(std::none_of(levels.begin(),levels.end(),[](float v){return v>0;}))return;
+        spectrum.clear();spectrum.startNewSubPath(a.getX(),a.getBottom());
+        float x=a.getX();
+        for(float k:fftIndex){
+            int j=int(k);
+            float y=levels[j]+(k-j)*(levels[j+1]-levels[j]);
+            spectrum.lineTo(x,a.getBottom()-a.getHeight()*y);x+=2;
+        }
+        spectrum.lineTo(a.getRight(),a.getBottom());spectrum.closeSubPath();
+        g.setGradientFill(ColourGradient(ink.withAlpha(.39f),0,a.getY(),ink.withAlpha(.045f),0,a.getBottom(),false));
+        g.fillPath(spectrum);
     }
     void mouseDown(const MouseEvent& e)override{
         float distance=1.e9f;
