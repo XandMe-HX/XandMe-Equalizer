@@ -1,0 +1,13 @@
+# XandMe Equalizer
+
+Proyek baru Windows 11 x64. Tidak memakai berkas, DSP, atau struktur VelionMicrophone. Tujuan akhir C:\Users\ASUS\Documents\XandMe-Equalizer. Saat pembuatan langsung ditolak, kerjakan salinan di workspace lalu verifikasi lokasi akhir.
+
+1. Periksa ketersediaan alat, izin, logo, akun GitHub, lisensi dan API resmi. Tulis REFERENCES.md. Jangan pasang skill tanpa pemeriksaan SkillSpector.
+2. Buat proyek C++20 dan JUCE native, pisahkan pengujian DSP dari UI dan perangkat. Tanpa Rust karena belum ada benchmark pembanding. Tanpa driver, VST2, Electron atau webview.
+3. Mulai dari tes sinyal, lalu implementasikan EQ parametrik sepuluh band, filter suara, preset, validasi dan undo. Ukur respons frekuensi dan puncak, uji sinyal tidak valid, urutan, bypass dan kontinuitas blok.
+4. Buat jalur WASAPI mikrofon ke CABLE Input 48 kHz, monitoring terpisah, pemulihan perangkat, ring buffer terbatas, meter, spektrum dan A/B. Pisahkan pekerjaan UI, disk, alokasi dan sinkronisasi dari callback.
+5. Buat pemindai VST3 dalam proses anak, pemilihan manual, editor dan state. Verifikasi kegagalan scan. Uji dua VST3 gratis yang terpercaya dan catat identitasnya.
+6. Susun UI Indonesia dengan perangkat dan preset kiri, grafik EQ dan rantai filter tengah, meter bawah, panduan, tray, hotkey dan startup opsional. Verifikasi screenshot 1366x768 dan 1920x1080 pada 100%, 125%, 150%. Gunakan ikon dari logo pemilik.
+7. Kemas installer per pengguna dan uji uninstall dengan snapshot sebelum dan sesudah. Lindungi VST3, preset ekspor dan VB-CABLE. Tidak membuat scheduled task.
+8. Tinjau keamanan dan lisensi. Build Release bersih, jalankan tes, ukur CPU <5%, RAM <200 MB, latensi tambahan <50 ms, uji langsung 30 menit tanpa dropout. Jangan menyamakan simulasi dengan perangkat nyata.
+9. Verifikasi repo privat XandMe-HX/XandMe-Equalizer sebelum unggah. Simpan source, ikon dan README. Installer di Releases hanya setelah build dan pengujian terverifikasi. Catat semua bukti dan batas uji.

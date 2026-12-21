@@ -1,0 +1,29 @@
+name: Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['CMakeLists.txt', 'src/**', 'tests/**', 'cmake/**', 'packaging/**', 'scripts/**']
+permissions:
+  contents: read
+concurrency:
+  group: windows-main
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile, test and package
+        shell: pwsh
+        run: ./scripts/build.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: XandMe-Windows-x64
+          path: dist/
+          retention-days: 7
+          if-no-files-found: warn

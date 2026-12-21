@@ -1,0 +1,14 @@
+/build*/
+/dist/
+/.vs/
+/out/
+CMakeUserPresets.json
+*.user
+*.pfx
+*.key
+*.pem
+*.log
+*.wav
+*.vst3
+.env*
+__pycache__/
