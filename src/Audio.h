@@ -1,0 +1,163 @@
+#pragma once
+#include "Plugins.h"
+#include "Pipe.h"
+#include <chrono>
+namespace xm {
+struct Clip {
+    enum State{Idle,Begin,Recording,End,Ready,PlayA,PlayB};
+    static constexpr int capacity=1000;
+    std::vector<Block> raw=std::vector<Block>(capacity),wet=std::vector<Block>(capacity);
+    std::atomic<int> state{Idle},length{0};
+    void record() {
+        int prev=state.load();
+        if(prev==Idle||prev==Ready)state.compare_exchange_strong(prev,Begin);
+        else if(prev==Recording)state.compare_exchange_strong(prev,End);
+    }
+    void capture(const Block& a,const Block& b) noexcept {
+        int s=state.load();
+        if(s==Begin){length=0;state=Recording;s=Recording;}
+        if(s==Recording){
+            int n=length.load();raw[n]=a;wet[n]=b;length=++n;
+            if(n==capacity)state=Ready;
+        } else if(s==End)state=Ready;
+    }
+};
+struct Listener final : AudioIODeviceCallback {
+    Clip& clip;
+    Pipe<Block,12> fifo;
+    std::atomic<bool> enabled{false},error{false};
+    Block current{};
+    int offset=N,played=0;
+    bool primed=false;
+    explicit Listener(Clip& c):clip(c){}
+    void reset(){
+        fifo.clear();current.fill(0);offset=N;played=0;primed=false;error=false;
+        if(clip.state>=Clip::PlayA)clip.state=Clip::Ready;
+    }
+    void audioDeviceAboutToStart(AudioIODevice*) override {}
+    void audioDeviceStopped() override {}
+    void audioDeviceError(const String&) override {error=true;}
+    void audioDeviceIOCallbackWithContext(const float*const*,int,float*const* out,int num,int samples,
+                                         const AudioIODeviceCallbackContext&) override {
+        for(int i=0;i<samples;++i){
+            if(offset==N){
+                int mode=clip.state.load();
+                if(mode==Clip::PlayA||mode==Clip::PlayB){
+                    if(played<clip.length) {
+                        current=(mode==Clip::PlayA?clip.raw:clip.wet)[played++];
+                    } else {current.fill(0);played=0;clip.state=Clip::Ready;}
+                    primed=false;
+                }else{
+                    played=0;
+                    if(!primed&&fifo.available()>=2)primed=true;
+                    if(primed&&fifo.available()>4)fifo.pop(current);
+                    if(!primed||!fifo.pop(current)){current.fill(0);primed=false;}
+                    if(!enabled)current.fill(0);
+                }
+                offset=0;
+            }
+            const float s=current[offset++]*.35f;
+            for(int ch=0;ch<num;++ch)out[ch][i]=s;
+        }
+    }
+};
+inline bool cableName(const String& s) {
+    return s.containsIgnoreCase("CABLE") && (s.containsIgnoreCase("Input")||s.containsIgnoreCase("VB-Audio"));
+}
+struct Stream final : AudioIODeviceCallback {
+    Rack rack;
+    std::unique_ptr<AudioIODeviceType> type{AudioIODeviceType::createAudioIODeviceType_WASAPI(WASAPIDeviceMode::shared)};
+    std::unique_ptr<AudioIODevice> io,monitor;
+    std::unique_ptr<Engine> dsp;
+    Clip clip;
+    Listener listen{clip};
+    Pipe<Config,16> commands;
+    Pipe<Block,24> scope;
+    Config cfg;
+    std::atomic<float> input{0},output{0};
+    std::atomic<unsigned> blocks{0},late{0};
+    std::atomic<bool> bad{false},visible{true};
+    int fill=0,index=0;
+    Block raw{},result{};
+    String mic,cable,headphones;
+    static_assert(std::atomic<float>::is_always_lock_free);
+    ~Stream() override {stop();}
+    static void closeDevice(std::unique_ptr<AudioIODevice>& dev) {
+        if(dev){dev->stop();dev->close();dev.reset();}
+    }
+    void stop(){
+        closeDevice(io);closeDevice(monitor);listen.reset();
+        if(clip.state!=Clip::Idle) clip.state=clip.length>0?Clip::Ready:Clip::Idle;
+        commands.clear();scope.clear();input=0;output=0;bad=false;
+        raw.fill(0);result.fill(0);index=fill=0;dsp.reset();
+    }
+    String start(const Config& c) {
+        stop();cfg=c;
+        if(!type||mic.isEmpty())return "Pilih mikrofon aktif";
+        if(cableName(mic)||mic.containsIgnoreCase("CABLE Output"))return "Pilih mikrofon fisik agar tidak terjadi umpan balik";
+        if(cable.isNotEmpty()&&!cableName(cable))return "Pilih CABLE Input";
+        io.reset(type->createDevice(cable,mic));
+        if(!io)return "Perangkat terputus. Menunggu sambungan";
+        BigInteger chan,outputs;chan.setBit(0);
+        if(cable.isNotEmpty()){outputs.setBit(0);outputs.setBit(1);}
+        auto error=io->open(chan,outputs,rate,N);
+        if(error.isNotEmpty()||io->getCurrentSampleRate()!=rate){
+            stop();return "WASAPI gagal. Cek izin mikrofon dan format 48 kHz. "+error;
+        }
+        dsp=std::make_unique<Engine>();
+        io->start(this);
+        if(!io->isPlaying()){stop();return "Mikrofon gagal dimulai";}
+        return {};
+    }
+    String openMonitor() {
+        if(monitor&&monitor->isPlaying())return {};
+        if(!type||headphones.isEmpty()||cableName(headphones)||headphones==cable)return "Pilih headphone untuk mendengar tes";
+        closeDevice(monitor);
+        monitor.reset(type->createDevice(headphones,{}));
+        if(!monitor)return "Perangkat monitor tidak ada";
+        BigInteger channels;channels.setBit(0);channels.setBit(1);
+        auto err=monitor->open({},channels,rate,N);
+        if(err.isNotEmpty()){closeDevice(monitor);return "Cek headphone 48 kHz. "+err;}
+        listen.error=false;monitor->start(&listen);
+        if(!monitor->isPlaying()){closeDevice(monitor);return "Monitor tidak bisa diputar";}
+        return {};
+    }
+    void audioDeviceAboutToStart(AudioIODevice*)override{}
+    void audioDeviceStopped()override{bad=true;}
+    void audioDeviceError(const String&)override{bad=true;}
+    void process() noexcept {
+        const auto start=std::chrono::steady_clock::now();
+        for(int n=0;n<15&&commands.pop(cfg);++n){}
+        result=raw;
+        dsp->run(cfg,result,[this](int slot,Block& b){rack.run(slot,b);});
+        clip.capture(raw,result);
+        if(listen.enabled.load()&&clip.state<Clip::PlayA)listen.fifo.push(result);
+        if(visible.load(std::memory_order_relaxed)){
+            scope.push(result);
+            float a=0,b=0;
+            for(int i=0;i<N;++i) {a=std::max(a,std::abs(raw[i]));b=std::max(b,std::abs(result[i]));}
+            input=std::max(a,input.load()*.96f);output=std::max(b,output.load()*.96f);
+        }
+        ++blocks;
+        if(std::chrono::steady_clock::now()-start>=std::chrono::milliseconds(10))++late;
+    }
+    void audioDeviceIOCallbackWithContext(const float*const* in,int inputs,float*const* out,int outputs,
+                 int frames,const AudioIODeviceCallbackContext&) override {
+        ScopedNoDenormals guard;
+        // Fast path for 10 ms WASAPI periods. Other sizes carry one block across calls.
+        if(fill==0&&frames%N==0){
+            for(int off=0;off<frames;off+=N){
+                for(int i=0;i<N;++i)raw[i]=inputs?sane(in[0][off+i]):0.f;
+                process();
+                for(int ch=0;ch<outputs;++ch)std::copy_n(result.data(),N,out[ch]+off);
+            }
+        } else {
+            for(int i=0;i<frames;++i) {
+                raw[fill]=inputs?sane(in[0][i]):0.f;
+                for(int ch=0;ch<outputs;++ch)out[ch][i]=result[fill];
+                if(++fill==N){process();fill=0;}
+            }
+        }
+    }
+};
+}

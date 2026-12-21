@@ -1,4 +1,4 @@
-#include "Plugins.h"
+#include "Widgets.h"
 namespace xm {
 class Application final : public JUCEApplication {
 public:
@@ -16,7 +16,7 @@ public:
             auto result=verifyPlugin(File(args[1].unquoted()),File(args[2].unquoted()));
             setApplicationReturnValue(result);quit();return;
         }
-        setApplicationReturnValue(2);quit();
+        setApplicationReturnValue(stateChecks()&&logo().isValid()?0:3);quit();
     }
     void shutdown() override {}
 };

@@ -1,0 +1,95 @@
+#pragma once
+#include "Audio.h"
+#include <deque>
+namespace xm {
+struct Recall {String name,uid;MemoryBlock state;};
+struct Session {
+    Config cfg=preset(0);
+    std::array<Recall,plugins> saved;
+    String mic,cable,headphones;
+    bool guided=false;
+    String encode(bool local) const {
+        XmlElement root("XANDME");
+        root.setAttribute("schema",1);
+        if(local) {
+            root.setAttribute("mic",mic);root.setAttribute("cable",cable);
+            root.setAttribute("headphones",headphones);root.setAttribute("guide",int(guided));
+        }
+        root.setAttribute("ratio",cfg.ratio);root.setAttribute("attack",cfg.attack);
+        root.setAttribute("release",cfg.release);root.setAttribute("bypass",int(cfg.bypass));
+        for(const auto& b:cfg.bands) {
+            auto* e=root.createNewChildElement("B");
+            e->setAttribute("hz",b.hz);e->setAttribute("gain",b.gain);e->setAttribute("q",b.q);
+        }
+        for(int i=0;i<cfg.count;++i) {
+            int id=cfg.order[i];
+            auto* e=root.createNewChildElement("F");
+            e->setAttribute("id",id);e->setAttribute("active",int(cfg.enabled[id]));
+            e->setAttribute("v",cfg.value[id]);
+            if(id>=Builtins){
+                const auto& s=saved[id-Builtins];
+                e->setAttribute("uid",s.uid);e->setAttribute("name",s.name);
+                e->setAttribute("data",s.state.toBase64Encoding());
+            }
+        }
+        return root.toString();
+    }
+    bool decode(const String& xml,bool local) {
+        if(xml.length()>12*1024*1024||xml.contains("<!")||xml.retainCharacters("<").length()>64)return false;
+        auto root=parseXML(xml);
+        if(!root||!root->hasTagName("XANDME")||root->getStringAttribute("schema")!="1")return false;
+        Session next;
+        if(local){
+            next.mic=root->getStringAttribute("mic");next.cable=root->getStringAttribute("cable");
+            next.headphones=root->getStringAttribute("headphones");next.guided=root->getBoolAttribute("guide");
+        }else{next.mic=mic;next.cable=cable;next.headphones=headphones;next.guided=guided;}
+        auto& c=next.cfg;
+        auto number=[](const XmlElement& e,const String& name)->float{
+            String s=e.getStringAttribute(name).trim();
+            if(s.isEmpty()||s.length()>32||!s.containsOnly("0123456789-+.Ee"))return NAN;
+            const char* begin=s.toRawUTF8();char* end=nullptr;
+            float n=std::strtof(begin,&end);
+            return end!=begin&&*end==0?n:NAN;
+        };
+        c.ratio=number(*root,"ratio");c.attack=number(*root,"attack");c.release=number(*root,"release");
+        c.bypass=root->getBoolAttribute("bypass");c.count=0;int nb=0;
+        for(auto* e:root->getChildIterator()) {
+            if(e->hasTagName("B")&&nb<10){
+                c.bands[nb++]={number(*e,"hz"),number(*e,"gain"),number(*e,"q")};
+            }else if(e->hasTagName("F")&&c.count<Max){
+                int id=e->getIntAttribute("id",-1);
+                if(id<0||id>=Max||e->getStringAttribute("id")!=String(id))return false;
+                c.order[c.count++]=id;c.enabled[id]=e->getBoolAttribute("active");c.value[id]=number(*e,"v");
+                if(id>=Builtins){
+                    auto& s=next.saved[id-Builtins];
+                    s.name=e->getStringAttribute("name");s.uid=e->getStringAttribute("uid");
+                    String state=e->getStringAttribute("data");
+                    if(s.uid.isEmpty()||s.uid.length()>1024||s.name.length()>256||!state.containsChar('.'))return false;
+                    auto prefix=state.upToFirstOccurrenceOf(".",false,false);
+                    if(prefix.length()>7 || !prefix.containsOnly("0123456789")||prefix.getIntValue()>1024*1024)return false;
+                    if(!s.state.fromBase64Encoding(state)||s.state.toBase64Encoding()!=state)return false;
+                    c.value[id]=0;
+                }
+            }else return false;
+        }
+        if(nb!=10||!valid(c))return false;
+        *this=std::move(next);return true;
+    }
+    bool load(const File& f,bool local){
+        if(!f.existsAsFile()||f.getSize()>12*1024*1024)return false;
+        return decode(f.loadFileAsString(),local);
+    }
+    bool save(File f,bool local) const {
+        if(!local&&(!f.hasFileExtension("xmeq")||f.isAChildOf(home())||f.isAChildOf(executable().getParentDirectory())))return false;
+        return f.replaceWithText(encode(local),false,false,"\n");
+    }
+    static File settings(){return home().getChildFile("session.xml");}
+};
+inline bool stateChecks(){
+    Session a,b; a.cfg=preset(2);a.cfg.bands[5].gain=4.5f;a.mic="private name";
+    a.cfg.order[a.cfg.count++]=Builtins;a.saved[0]={"Example","Plugin-test",MemoryBlock("test",4)};
+    if(!b.decode(a.encode(false),false)||b.mic.isNotEmpty()||b.cfg.bands[5].gain!=4.5f||b.saved[0].state!=a.saved[0].state)return false;
+    return !b.decode("<!DOCTYPE foo><foo/>",false)&&!b.decode("<XANDME schema=\"1\"/>",false)
+        &&!b.decode(a.encode(false).replace("4.5","NaN"),false);
+}
+}
