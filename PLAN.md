@@ -55,3 +55,9 @@ Pada 1366×768 skala 150% sebuah kontrol monitor melewati batas gulir panel kiri
 - [ ] Verify Windows build, automated routing, regression, UI and VST3 fixtures. Run full 30 min Realtek and cable/earphone tests before release.
 - [x] Add ID/EN on restart, rename, configurable search and monitoring accelerators, smooth wheel and spotlight, UI regression checks.
 - [ ] Remaining: verify translation coverage, duplicate filter instances, advanced motion, real ReaPlugs UI via OBS, hardware hotplug, install/cleanup and private release.
+
+### 0.4.0 checkpoint 22 Dec 2026
+- [x] Windows run 51060056025 passed DSP, 12 UI layouts, English checks, raw/wet routing, two VST3 editor tests and uninstall comparison. Memory sink 34.331 ms. Installed exe verified against test host. Desktop and Start shortcuts verified.
+- [x] OBS 33.0.3 offline stereo 128/480 samples and ReaComp, ReaEQ, ReaXComp state save. Editors still unverified in OBS.
+- [ ] Realtek stopped at 635.955 s, exit 51, CPU 4.779%, peak 123.39 MB, one xrun from first sample. Repeat full 1800 s.
+- [ ] Remote disconnected after starting signed VB-CABLE setup. Check endpoints and physical Windows playback before any further setup. Verify virtual path, live headphones, hotplug, cleanup and remaining UI work before stable release.
