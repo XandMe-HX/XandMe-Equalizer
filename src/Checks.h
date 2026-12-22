@@ -22,6 +22,11 @@ inline int visualCheck(File path) {
             ||ui.plot.getBottom()>ui.db.getY()||ui.plot.getWidth()<400||ui.filters.getHeight()%38!=0||ui.filters.getHeight()<38
             ||ui.undo.getX()<ui.split()+170||ui.hz.getWidth()<110||ui.obs.getX()<ui.split()+180
             ||ui.obs.getRight()>ui.add.getX()||ui.mode.getRight()>ui.getWidth()||ui.plot.getHeight()<105)return 33;
+        if(ui.left.monitor.getBottom()>ui.sidebar.getHeight()||ui.left.volume.getBottom()>ui.sidebar.getHeight())return 72;
+        for(int n=0;n<ui.left.getNumChildComponents();++n){
+            auto* c=ui.left.getChildComponent(n);
+            if(c->getY()<ui.sidebar.getHeight()&&c->getBottom()>ui.sidebar.getHeight())return 73;
+        }
         auto target=path.getChildFile(String(w)+"x"+String(h)+"-"+String(percent)+(light?"-light.png":"-dark.png"));
         auto image=ui.createComponentSnapshot(ui.getLocalBounds(),true,scale);
         FileOutputStream out(target);out.setPosition(0);out.truncate();

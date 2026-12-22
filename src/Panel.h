@@ -33,7 +33,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     std::function<void()> hide,exit;
     Component::SafePointer<Panel> self(){return this;}
     explicit Panel(bool test=false):preview(test) {
-        if(!test)session.load(Session::settings(),true);
+        bool restored=!test&&session.load(Session::settings(),true);
         for(Component* c:std::array<Component*,17>{&sidebar,&filters,&meters,&band,&hz,&db,&q,&plot,&undo,&bypass,&more,&help,&add,&vst,&status,&left,&list}) {
             if(c!=&left&&c!=&list)addAndMakeVisible(*c);
         }
@@ -99,7 +99,14 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         setTheme(session.light);
         if(!test&&audio.type){audio.type->addListener(this);listChanged=true;}
         else {left.output.addItem("Tes lokal",1);left.output.setSelectedId(1,dontSendNotification);}
-        if(!session.guided&&!hasVst()&&session.cfg.index(Eq)>=0){cfg=preset(4);left.presets.setSelectedId(5,dontSendNotification);}
+        if(!restored)cfg=preset(4);
+        if(!hasVst()){
+            auto current=session.encode(false);
+            for(int i=0;i<8;++i){
+                Session item;item.cfg=preset(i);
+                if(item.encode(false)==current){left.presets.setSelectedId(i+1,dontSendNotification);break;}
+            }
+        }
         say(!session.guided?"Pakai earphone, lalu pilih Dengar langsung untuk mencoba suara.":"Siap. Klik Mulai audio.");
         meters.info="Audio tidak aktif";
         refresh();activity();
@@ -186,7 +193,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(error.isNotEmpty())say(error,true);
         else say(!wantsAudio?"Audio berhenti":session.cable.isEmpty()?"Tes lokal aktif | Suara belum dikirim ke aplikasi lain":"Aktif | Pilih CABLE Output di Discord atau OBS");
         start.setButtonText(wantsAudio?"Hentikan audio":"Mulai audio");
-        activity();
+        activity();repaint(0,0,getWidth(),54);
     }
     bool ensureAudio(){
         if(!audio.io){session.guided=true;wantsAudio=true;reopen();}
@@ -283,7 +290,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(!p||!id)return;
             if(id==2){p->openObs();return;}
             auto script=executable().getSiblingFile("XandMe-OBS.lua");
-            if(!script.existsAsFile()){p->say("Skrip pendamping tidak ditemukan. Gunakan pemasang versi 0.3.0.",true);return;}
+            if(!script.existsAsFile()){p->say("Skrip pendamping tidak ditemukan. Gunakan pemasang versi 0.3.1.",true);return;}
             script.revealToUser();
             AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Rantai asli OBS",
                 "Di OBS, buka Alat > Skrip > + dan pilih XandMe-OBS.lua dari folder yang terbuka.\n\n"
@@ -498,6 +505,13 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         g.setColour(ink);g.drawImageWithin(mark,12,5,88,44,RectanglePlacement::centred,true);
         title(g,{106,9,split()-110,34},"Equalizer",19,true);
         title(g,{split()+16,9,undo.getX()-split()-18,34},"EQ parametrik",20,true);
+        if(undo.getX()-split()>322){
+            const bool active=audio.io&&audio.io->isPlaying();
+            auto state=Rectangle<int>(split()+174,14,124,25);
+            g.setColour(ink.withAlpha(.085f));g.fillRoundedRectangle(state.toFloat(),12.5f);
+            g.setColour(active?ink:muted);g.fillEllipse(float(state.getX()+11),23.f,7.f,7.f);
+            title(g,state.withTrimmedLeft(25),active?(session.cable.isEmpty()?"Tes lokal":"Kabel aktif"):"Mic mati",14,true,active?ink:muted);
+        }
         title(g,{split()+16,add.getY()-1,164,32},"Rantai filter",18,true);
         if(obs.getX()-split()>280)title(g,{split()+146,add.getY()-1,110,32},String(cfg.count)+" filter",14,false,muted);
     }
@@ -507,8 +521,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         meters.setBounds(0,bottom,w,60);
         start.setBounds(w/2-82,bottom+10,164,40);
         const int available=bottom-top;
-        int sideHeight=available;
-        if(available<526)sideHeight=available;
+        const int sideHeight=available>=526?available:Left::visibleHeight(available);
         sidebar.setBounds(0,top,split(),sideHeight);
         left.setSize(split()-(sidebar.getHeight()<526?10:0),526);
         auto head=Rectangle<int>(x,11,width,30);

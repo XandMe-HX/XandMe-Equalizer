@@ -330,7 +330,7 @@ struct Meters final : Component {
         bar(offset,span-offset,in,"Masuk");
         bar(mid+112,span-18,out,"Keluar");
         title(g,{mid+112,41,span-18,17},info,12,false,muted,Justification::centredRight);
-        title(g,{offset,41,span-offset,17},"XandMe Equalizer   /   0.3.0",12,false,muted);
+        title(g,{offset,41,span-offset,17},"XandMe Equalizer   /   0.3.1",12,false,muted);
     }
 };
 }

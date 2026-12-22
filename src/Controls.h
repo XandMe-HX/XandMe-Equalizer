@@ -128,6 +128,11 @@ struct Left final : Component {
         rec{"Rekam tes 10 dtk"},a{"A - Asli"},b{"B - Hasil"};
     ToggleButton monitor{"Dengar langsung"};
     Slider volume;
+    static int visibleHeight(int available){
+        // End a short sidebar between controls. The rest is reachable by scrolling.
+        for(int edge:{526,459,420,359,318,259})if(available>=edge)return edge;
+        return available;
+    }
     Left() {
         mic.setTitle("Mikrofon");output.setTitle("Keluaran virtual");phones.setTitle("Headphone monitor");presets.setTitle("Preset");
         mic.setTextWhenNothingSelected("Pilih mikrofon");phones.setTextWhenNothingSelected("Pilih headphone");
@@ -141,15 +146,18 @@ struct Left final : Component {
         mic.setTooltip("Pilih mikrofon fisik. Sumber audio desktop disaring.");
         output.setTooltip("CABLE Input meneruskan suara ke CABLE Output. Pilih speaker atau headphone sebagai output Windows.");
         phones.setTooltip("Dengarkan melalui headphone untuk menghindari suara bocor ke mikrofon.");
+        int order=1;
+        for(Component* c:std::array<Component*,12>{&mic,&presets,&phones,&monitor,&volume,&rec,&a,&b,&output,&route,&load,&save})
+            c->setExplicitFocusOrder(order++);
         setSize(224,526);
     }
     void paint(Graphics& g) override{
         g.fillAll(colour::rail);
         auto label=[&](int y,String s){title(g,{12,y,getWidth()-24,22},s,14,true,colour::muted);};
-        label(10,"Mikrofon");label(74,"Keluaran virtual");label(178,"Preset suara");
-        label(287,"Dengar suara sendiri");label(432,"Bandingkan suara");
-        title(g,{12,386,58,22},"Volume",14,false,colour::muted);
-        for(int y:{170,279,424}) {g.setColour(colour::line.withAlpha(.27f));g.drawHorizontalLine(y,12.f,getWidth()-12.f);}
+        label(6,"Mikrofon");label(68,"Preset suara");label(135,"Dengar suara sendiri");
+        label(262,"Bandingkan suara");label(363,"Keluaran virtual");label(465,"Berkas preset");
+        title(g,{12,229,58,22},"Volume",14,false,colour::muted);
+        for(int y:{128,258,358,458}) {g.setColour(colour::line.withAlpha(.27f));g.drawHorizontalLine(y,12.f,getWidth()-12.f);}
     }
     void resized()override{
         int x=12,w=getWidth()-24;
@@ -157,9 +165,10 @@ struct Left final : Component {
         auto pair=[&](Component& l,Component& r,int y){
             int half=(w-8)/2;l.setBounds(x,y,half,29);r.setBounds(x+half+8,y,half,29);
         };
-        full(mic,34);full(output,98);full(route,134);
-        full(presets,202);pair(load,save,240);
-        full(phones,311);full(monitor,347);volume.setBounds(x+52,383,w-52,28);full(rec,456);pair(a,b,494);
+        full(mic,30);full(presets,92);
+        full(phones,159);full(monitor,192);volume.setBounds(x+52,226,w-52,28);
+        full(rec,286);pair(a,b,324);
+        full(output,387);full(route,422);pair(load,save,489);
     }
 };
 }

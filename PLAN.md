@@ -43,3 +43,7 @@ Pada detik ke-119 pengukuran Realtek versi 0eb53da, CPU kumulatif 5,095%, RAM 11
 3. Adaptasi jendela Auralys yang ditinjau langsung. Panel perangkat, header tetap, kontrol audio tengah dan meter, respons hover, kucing reaktif opsional. Gunakan JUCE tanpa webview. Hormati opsi animasi Windows.
 4. Uji lewat GitHub Actions Windows x64, dua tema dan tiga skala. Periksa keluaran, pelepasan aplikasi serta VST3. Ukur perangkat lokal terpisah. Jangan menyatakan latensi perangkat dari latensi DSP.
 5. Setelah verifikasi, terbitkan prarilis privat dan uji pintasan versi baru. Bersihkan hanya salinan program uji yang teridentifikasi. Pertahankan preset, plugin dan proyek terpisah.
+
+## 0.3.1 · Penyesuaian setelah pemeriksaan gambar
+
+Pada 1366×768 skala 150% sebuah kontrol monitor melewati batas gulir panel kiri. Letakkan perangkat dengar, volume dan preset lebih tinggi. Periksa batas tiap kontrol dan urutan fokus. Tampilkan nama preset lagi saat sesi pulih. Biarkan mesin DSP dan WASAPI dari 689d377 tetap identik agar pengukuran bisa dibandingkan. Catat versi biner uji fisik secara terpisah.

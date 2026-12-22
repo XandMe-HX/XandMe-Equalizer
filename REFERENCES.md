@@ -28,3 +28,10 @@ Versi build dikunci di CMake. Tautan berikut diperiksa saat penyusunan proyek.
 - [IAudioCaptureClient::GetBuffer](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudiocaptureclient-getbuffer) dan [flag paket WASAPI](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/ne-audioclient-_audclnt_bufferflags) untuk menafsirkan peringatan diskontinuitas. Penyebab pastinya tidak diketahui dari penghitung saja.
 - [Paket artefak GitHub Actions](https://docs.github.com/en/rest/actions/artifacts#download-an-artifact) dan [git bundle](https://git-scm.com/docs/git-bundle) untuk memeriksa integritas arsip serta mengambil riwayat tanpa menyimpan kredensial.
 - [JUCE Graphics](https://docs.juce.com/master/classjuce_1_1Graphics.html) dan [skala fisik konteks grafis](https://docs.juce.com/master/classjuce_1_1LowLevelGraphicsContext.html) untuk menyimpan gambar kisi dan respons menurut skala layar. [Inisialisasi RNNoise](https://github.com/xiph/rnnoise/blob/70f1d256acd4b34a572f999a05c87bf00b67730d/src/denoise.c) untuk pemanasan dengan state sementara di luar callback.
+
+## Pendamping OBS 33.0.3
+
+- [Kode resmi obs-filters](https://github.com/obsproject/obs-studio/tree/33.0.3/plugins/obs-filters) untuk ID, setelan, EQ tiga band dan segmen RNNoise 10 ms.
+- [Kode resmi obs-vst](https://github.com/obsproject/obs-studio/blob/33.0.3/plugins/obs-vst/obs-vst.cpp) untuk daftar DLL, kondisi plugin dan tombol editor.
+- [Penyusunan filter dan callback libobs](https://github.com/obsproject/obs-studio/blob/33.0.3/libobs/obs-source.c) dan [API skrip OBS](https://docs.obsproject.com/scripting).
+- Skrip pendamping karya proyek dirilis dengan GPL-2.0-or-later. OBS, ReaPlugs, SDK VST2 dan VB-CABLE tidak didistribusikan bersama installer. Pengolahan mandiri XandMe menggunakan JUCE dan RNNoise. Mode skrip menggunakan filter serta antarmuka plugin milik OBS di proses OBS.
