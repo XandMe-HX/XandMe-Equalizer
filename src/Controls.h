@@ -7,7 +7,12 @@ struct Grip final : Component {
         g.setColour(colour::muted);
         for(int x:{6,11})for(int y:{-5,0,5})g.fillEllipse(float(x),getHeight()*.5f+y,2.6f,2.6f);
     }
-    void mouseUp(const MouseEvent& e) override {if(e.mouseWasDraggedSinceMouseDown())move(e.getDistanceFromDragStartY());}
+    int offset=0;
+    void mouseDrag(const MouseEvent& e) override {
+        int distance=e.getDistanceFromDragStartY();
+        offset=juce::roundToInt(distance/38.f);if(auto* parent=getParentComponent())parent->repaint();
+    }
+    void mouseUp(const MouseEvent& e) override {offset=0;if(e.mouseWasDraggedSinceMouseDown())move(e.getDistanceFromDragStartY());if(auto* p=getParentComponent())p->repaint();}
 };
 struct Row final : Component {
     Grip grip;
@@ -32,6 +37,14 @@ struct Row final : Component {
         amount.setBounds(r.reduced(6,0));
         editor.setBounds(r.reduced(6,0));
     }
+    void paint(Graphics& g)override{
+        if(isMouseOver(true)||grip.offset){
+            g.setColour(colour::ink.withAlpha(grip.offset?.13f:.055f));
+            g.fillRoundedRectangle(getLocalBounds().toFloat(),9);
+        }
+    }
+    void mouseEnter(const MouseEvent&)override{repaint();}
+    void mouseExit(const MouseEvent&)override{repaint();}
     void refresh(const Config& c,String text,bool loaded) {
         plugin=id>=Builtins;
         on.setButtonText(text);on.setToggleState(c.enabled[id]&&loaded,dontSendNotification);
@@ -95,6 +108,13 @@ struct FilterList final : Component {
         }
         setSize(getWidth(),std::max(38,cfg.count*38));resized();repaint();
     }
+    void paintOverChildren(Graphics& g)override{
+        for(int n=0;n<cfg.count;++n)if(int delta=rows[cfg.order[n]].grip.offset){
+            int dest=std::clamp(n+delta,0,cfg.count-1);
+            int y=std::clamp((dest+(delta>0?1:0))*38,1,getHeight()-1);
+            g.setColour(colour::ink);g.fillRect(0,y-1,getWidth(),2);
+        }
+    }
     void paint(Graphics& g)override{
         if(!cfg.count)title(g,getLocalBounds(),"Belum ada filter. Pilih Tambah filter.");
         for(int i=1;i<cfg.count;++i){
@@ -104,27 +124,32 @@ struct FilterList final : Component {
 };
 struct Left final : Component {
     ComboBox mic,output,phones,presets;
-    TextButton start{"Mulai audio"},route{"Unduh VB-CABLE"},load{"Impor"},save{"Ekspor"},
+    TextButton route{"Unduh VB-CABLE"},load{"Impor"},save{"Ekspor"},
         rec{"Rekam tes 10 dtk"},a{"A - Asli"},b{"B - Hasil"};
     ToggleButton monitor{"Dengar langsung"};
+    Slider volume;
     Left() {
         mic.setTitle("Mikrofon");output.setTitle("Keluaran virtual");phones.setTitle("Headphone monitor");presets.setTitle("Preset");
         mic.setTextWhenNothingSelected("Pilih mikrofon");phones.setTextWhenNothingSelected("Pilih headphone");
-        presets.addItemList(StringArray{"Discord","Gaming","Streaming","Rekaman"},1);
+        presets.addItemList(StringArray{"Discord","Gaming","Streaming","Rekaman","Suara pelan","Keyboard renyah","Redam gema","Echo ringan"},1);
         presets.setTextWhenNothingSelected("Kustom");
-        for(Component* c:std::array<Component*,12>{&mic,&output,&phones,&presets,&start,&route,&load,&save,&rec,&a,&b,&monitor})addAndMakeVisible(*c);
+        for(Component* c:std::array<Component*,11>{&mic,&output,&phones,&presets,&route,&load,&save,&rec,&a,&b,&monitor})addAndMakeVisible(*c);
+        addAndMakeVisible(volume);
+        setup(volume,"Volume monitor dan tes",1,65,1," %");
+        volume.setValue(20,dontSendNotification);
         route.setComponentID("link");
         mic.setTooltip("Pilih mikrofon fisik. Sumber audio desktop disaring.");
         output.setTooltip("CABLE Input meneruskan suara ke CABLE Output. Pilih speaker atau headphone sebagai output Windows.");
         phones.setTooltip("Dengarkan melalui headphone untuk menghindari suara bocor ke mikrofon.");
-        setSize(224,542);
+        setSize(224,526);
     }
     void paint(Graphics& g) override{
         g.fillAll(colour::rail);
         auto label=[&](int y,String s){title(g,{12,y,getWidth()-24,22},s,14,true,colour::muted);};
-        label(10,"Mikrofon");label(74,"Keluaran virtual");label(216,"Preset suara");
-        label(325,"Monitor headphone");label(433,"Bandingkan suara");
-        for(int y:{208,317,425}) {g.setColour(colour::line.withAlpha(.27f));g.drawHorizontalLine(y,12.f,getWidth()-12.f);}
+        label(10,"Mikrofon");label(74,"Keluaran virtual");label(178,"Preset suara");
+        label(287,"Dengar suara sendiri");label(432,"Bandingkan suara");
+        title(g,{12,386,58,22},"Volume",14,false,colour::muted);
+        for(int y:{170,279,424}) {g.setColour(colour::line.withAlpha(.27f));g.drawHorizontalLine(y,12.f,getWidth()-12.f);}
     }
     void resized()override{
         int x=12,w=getWidth()-24;
@@ -132,9 +157,9 @@ struct Left final : Component {
         auto pair=[&](Component& l,Component& r,int y){
             int half=(w-8)/2;l.setBounds(x,y,half,29);r.setBounds(x+half+8,y,half,29);
         };
-        full(mic,34);full(output,98);full(route,134);full(start,170);
-        full(presets,240);pair(load,save,278);
-        full(phones,349);full(monitor,385);full(rec,457);pair(a,b,495);
+        full(mic,34);full(output,98);full(route,134);
+        full(presets,202);pair(load,save,240);
+        full(phones,311);full(monitor,347);volume.setBounds(x+52,383,w-52,28);full(rec,456);pair(a,b,494);
     }
 };
 }

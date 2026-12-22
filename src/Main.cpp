@@ -3,7 +3,7 @@ namespace xm {
 class Window final : public DocumentWindow {
 public:
     Panel* panel=nullptr;
-    Window():DocumentWindow("XandMe Equalizer",colour::base,allButtons) {
+    Window():DocumentWindow("XandMe Equalizer  0.3.0",colour::base,allButtons) {
         setUsingNativeTitleBar(true);setResizable(true,true);setResizeLimits(800,398,4096,2304);
         setIcon(trayLogo());
         panel=new Panel;
@@ -21,7 +21,7 @@ public:
         if(panel){panel->audio.visible=false;panel->wantsAudio=false;panel->scan.cancel();panel->audio.stop();}
         JUCEApplication::quit();
     }
-    void minimiseButtonPressed() override{conceal();}
+    void minimiseButtonPressed() override{setMinimised(true);}
     void minimisationStateChanged(bool mini) override{
         DocumentWindow::minimisationStateChanged(mini);if(panel)panel->audio.visible=!mini&&isVisible();
     }
@@ -47,7 +47,7 @@ class Application final : public JUCEApplication {
     std::unique_ptr<Measurement> bench;
 public:
     const String getApplicationName() override {return "XandMe Equalizer";}
-    const String getApplicationVersion() override {return "0.2.0";}
+    const String getApplicationVersion() override {return "0.3.0";}
     bool moreThanOneInstanceAllowed() override {return true;} // the same binary is used for isolated probes
     void initialise(const String&) override {
         auto args=getCommandLineParameterArray();

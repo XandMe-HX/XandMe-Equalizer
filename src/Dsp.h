@@ -11,14 +11,15 @@ namespace xm {
 constexpr int rate=48000, N=480, plugins=6;
 constexpr double pi=std::numbers::pi;
 using Block=std::array<float,N>;
-enum Filter {High,Hum,Click,Denoise,Tail,Gate,Eq,Comp,Agc,Limit,Builtins,Max=Builtins+plugins};
+enum Filter {High,Hum,Click,Denoise,Tail,Gate,Eq,Comp,Agc,Limit,TrimGain,Expander,RoomEcho,Builtins,Max=Builtins+plugins};
 struct Range { const char* name; const char* unit; float lo,hi,step,initial; };
 inline constexpr Range ranges[Builtins]={
     {"High-pass","Hz",20,250,1,80}, {"Dengung 50 Hz","Q",5,60,1,22},
     {"Peredam klik","%",0,100,1,80}, {"RNNoise","%",0,100,1,100},
     {"Reduksi ekor gema","%",0,85,1,35}, {"Noise gate","dB",-75,-20,1,-52},
     {"Equalizer","dB",-15,15,.5,0}, {"Kompresor","dB",-45,0,.5,-18},
-    {"AGC","dB",-35,-10,.5,-20}, {"Limiter","dB",-12,0,.5,-1}
+    {"AGC","dB",-35,-10,.5,-20}, {"Limiter","dB",-12,0,.5,-1},
+    {"Gain","dB",-18,18,.5,0},{"Expander","dB",-75,-20,1,-56},{"Echo","%",0,40,1,12}
 };
 struct Band { float hz=1000,gain=0,q=1; };
 struct Config {
@@ -29,13 +30,15 @@ struct Config {
     int count=Builtins;
     bool bypass=false;
     float ratio=3,attack=5,release=130;
+    float gateHold=120,gateRelease=110,limitRelease=70,expandRatio=2,echoDelay=145,echoFeedback=20;
     Config() {
         constexpr float freq[]={32,64,125,250,500,1000,2000,4000,8000,16000};
         for (int i=0;i<10;++i) bands[i]={freq[i],0,1.1f};
         for (int i=0;i<Max;++i) {
             order[i]=i;
-            if (i<Builtins) { value[i]=ranges[i].initial; enabled[i]=i!=Tail && i!=Agc; }
+            if (i<Builtins) { value[i]=ranges[i].initial; enabled[i]=i!=Tail && i!=Agc && i<TrimGain; }
         }
+        order[Limit]=TrimGain;order[TrimGain]=Expander;order[Expander]=RoomEcho;order[RoomEcho]=Limit;
     }
     int index(int id) const {
         for(int i=0;i<count;++i) if(order[i]==id) return i;
@@ -45,19 +48,33 @@ struct Config {
 };
 inline Config preset(int p) {
     Config c;
-    const float curves[4][10]={{-3,-2,0,-2,-1,0,2,2,1,0},{-4,-3,-1,-1,0,1,2,1,0,0},
-        {-3,-1,1,-1.5f,-1,0,1,2,1.5f,.5f},{0,0,0,0,0,0,0,0,0,0}};
-    p=std::clamp(p,0,3);
+    const float curves[8][10]={{-3,-2,0,-2,-1,0,2,2,1,0},{-4,-3,-1,-1,0,1,2,1,0,0},
+        {-3,-1,1,-1.5f,-1,0,1,2,1.5f,.5f},{0,0,0,0,0,0,0,0,0,0},
+        {-3,-2,0,-1,0,1,2,1,0,0},{-4,-2,-1,-1,0,0,1,1.5f,-2,-3},
+        {-4,-3,-1,-2,-1,0,1,1,-1,-1},{-3,-2,0,-1,0,0,1,1,0,-1}};
+    p=std::clamp(p,0,7);
     for(int i=0;i<10;++i) c.bands[i].gain=curves[p][i];
-    if(p==0) { c.value[Eq]=3; c.value[Gate]=-55; }
+    // A partial mix preserves consonants even if RNNoise classifies speech as noise.
+    c.enabled[Gate]=false;c.value[Denoise]=32;c.value[Gate]=-65;
+    if(p==0) { c.value[Eq]=4; }
     if(p==1) { c.value[High]=95; c.value[Click]=93; c.enabled[Tail]=true; }
     if(p==2) { c.value[Eq]=4; c.value[Comp]=-21; c.ratio=3.5f; }
     if(p==3) { for(auto id:{Gate,Click,Denoise,Comp}) c.enabled[id]=false; c.value[High]=55; }
+    if(p>=4){
+        c.enabled[TrimGain]=true;c.value[Limit]=-2;
+        c.release=140;c.value[Gate]=-68;
+        if(p==4){c.value[High]=65;c.value[Denoise]=15;c.value[TrimGain]=9;c.value[Click]=70;}
+        if(p==5){c.value[High]=78;c.value[Denoise]=12;c.value[TrimGain]=5;c.value[Click]=100;c.value[Comp]=-21;}
+        if(p==6){c.value[High]=85;c.value[Denoise]=32;c.value[TrimGain]=6;c.enabled[Tail]=true;c.value[Tail]=63;}
+        if(p==7){c.enabled[RoomEcho]=true;c.value[Denoise]=20;c.value[TrimGain]=4;c.value[RoomEcho]=16;}
+    }
     return c;
 }
 inline bool within(float v,float lo,float hi) { return v>=lo && v<=hi; }
 inline bool valid(const Config& c) {
     if(c.count<0 || c.count>Max || !within(c.attack,1,100)||!within(c.release,20,1000)||!within(c.ratio,1,12)) return false;
+    if(!within(c.gateHold,0,500)||!within(c.gateRelease,10,800)||!within(c.limitRelease,5,500)
+       ||!within(c.expandRatio,1,8)||!within(c.echoDelay,40,350)||!within(c.echoFeedback,0,65))return false;
     std::array<bool,Max> seen{};
     for(int n=0;n<c.count;++n) {
         int id=c.order[n];
@@ -106,6 +123,9 @@ class Engine {
     float prev=0,thresholdEnv=0,open=0,compEnv=0,gain=1,tail=0;
     float smooth=1,lim=1;
     bool hasWet=false;
+    std::array<float,16800> delayLine{};
+    int gateRemaining=0,delayHead=0,delayCount=0;
+    float expanded=1;
     static float rms(const Block& b) {
         float sum=0;for(float x:b)sum+=x*x;return std::sqrt(sum/N);
     }
@@ -139,6 +159,7 @@ public:
     void run(const Config& c, Block& b, Host&& vst) noexcept {
         for(auto& x:b) x=sane(x);
         if(!c.active(Denoise)) hasWet=false;
+        if(!c.active(RoomEcho))delayCount=0;
         if(c.bypass) return;
         for(int n=0;n<c.count;++n) {
             const int id=c.order[n]; if(!c.enabled[id]) continue;
@@ -156,11 +177,13 @@ public:
                     break;
                 }
                 case Gate: {
-                    float cut=linear(v);
+                    float cut=linear(v),closeRate=1-std::exp(-4.6f/(48*c.gateRelease));
                     for(auto& x:b) {
                         thresholdEnv=std::max(std::abs(x),thresholdEnv*.9994f);
                         bool pass=thresholdEnv>cut*(open>.5f?.65f:1.f);
-                        open+=((pass?1.f:0.f)-open)*(pass?.02f:.0006f);
+                        if(pass)gateRemaining=int(c.gateHold*48);
+                        else if(gateRemaining>0){--gateRemaining;pass=true;}
+                        open+=((pass?1.f:0.f)-open)*(pass?.02f:closeRate);
                         x*=open;
                     }
                     break;
@@ -185,10 +208,31 @@ public:
                     for(auto& x:b) {gain+=(target-gain)*(target<gain?.0008f:.000035f);x*=gain;}
                     break;
                 }
+                case TrimGain:{
+                    const float g=linear(v);for(auto& x:b)x*=g;
+                    break;
+                }
+                case Expander:{
+                    const float level=std::clamp(rms(b)/linear(v),.00001f,1.f);
+                    const float aim=std::max(.08f,std::pow(level,c.expandRatio-1));
+                    for(auto& x:b){expanded+=(aim-expanded)*(aim>expanded?.012f:.00055f);x*=expanded;}
+                    break;
+                }
+                case RoomEcho:{
+                    const int delay=std::clamp(int(c.echoDelay*48),1,int(delayLine.size()));
+                    for(auto& x:b){
+                        int read=delayHead-delay;if(read<0)read+=int(delayLine.size());
+                        float old=delayCount>=delay?delayLine[read]:0.f;
+                        delayLine[delayHead]=sane(x+old*(c.echoFeedback*.01f));x+=old*(v*.01f);
+                        if(++delayHead==int(delayLine.size()))delayHead=0;
+                        if(delayCount<int(delayLine.size()))++delayCount;
+                    }
+                    break;
+                }
                 case Limit: {
-                    float top=linear(v);
+                    float top=linear(v),recover=1-std::exp(-1.35f/(48*c.limitRelease));
                     for(auto& x:b) {
-                        lim=std::min(lim+(1-lim)*.0004f,top/std::max(1.e-7f,std::abs(x)));
+                        lim=std::min(lim+(1-lim)*recover,top/std::max(1.e-7f,std::abs(x)));
                         x=std::clamp(x*lim,-top,top);
                     }
                     break;

@@ -7,12 +7,15 @@ struct Session {
     Config cfg=preset(0);
     std::array<Recall,plugins> saved;
     String mic,cable,headphones;
-    bool guided=false,light=false;
+    bool guided=false,light=false,pet=true,clicks=false;
     String encode(bool local) const {
         XmlElement root("XANDME");
-        root.setAttribute("schema",1);
+        root.setAttribute("schema",2);
+        root.setAttribute("holdMs",cfg.gateHold);root.setAttribute("closeMs",cfg.gateRelease);
+        root.setAttribute("limitMs",cfg.limitRelease);root.setAttribute("expand",cfg.expandRatio);
+        root.setAttribute("delayMs",cfg.echoDelay);root.setAttribute("feedback",cfg.echoFeedback);
         if(local) {
-            root.setAttribute("light",int(light));root.setAttribute("mic",mic);root.setAttribute("cable",cable);
+            root.setAttribute("pet",int(pet));root.setAttribute("clicks",int(clicks));root.setAttribute("light",int(light));root.setAttribute("mic",mic);root.setAttribute("cable",cable);
             root.setAttribute("headphones",headphones);root.setAttribute("guide",int(guided));
         }
         root.setAttribute("ratio",cfg.ratio);root.setAttribute("attack",cfg.attack);
@@ -37,10 +40,12 @@ struct Session {
     bool decode(const String& xml,bool local) {
         if(xml.length()>12*1024*1024||xml.contains("<!")||xml.retainCharacters("<").length()>64)return false;
         auto root=parseXML(xml);
-        if(!root||!root->hasTagName("XANDME")||root->getStringAttribute("schema")!="1")return false;
-        Session next;
+        if(!root||!root->hasTagName("XANDME"))return false;
+        bool legacy=root->getStringAttribute("schema")=="1";
+        if(!legacy&&root->getStringAttribute("schema")!="2")return false;
+        Session next;next.pet=pet;next.clicks=clicks;
         if(local){
-            next.light=root->getBoolAttribute("light");next.mic=root->getStringAttribute("mic");next.cable=root->getStringAttribute("cable");
+            next.pet=root->getBoolAttribute("pet",true);next.clicks=root->getBoolAttribute("clicks",false);next.light=root->getBoolAttribute("light");next.mic=root->getStringAttribute("mic");next.cable=root->getStringAttribute("cable");
             next.headphones=root->getStringAttribute("headphones");next.guided=root->getBoolAttribute("guide");
         }else{next.light=light;next.mic=mic;next.cable=cable;next.headphones=headphones;next.guided=guided;}
         auto& c=next.cfg;
@@ -52,6 +57,11 @@ struct Session {
             return end!=begin&&*end==0?n:NAN;
         };
         c.ratio=number(*root,"ratio");c.attack=number(*root,"attack");c.release=number(*root,"release");
+        if(!legacy){
+            c.gateHold=number(*root,"holdMs");c.gateRelease=number(*root,"closeMs");
+            c.limitRelease=number(*root,"limitMs");c.expandRatio=number(*root,"expand");
+            c.echoDelay=number(*root,"delayMs");c.echoFeedback=number(*root,"feedback");
+        }
         c.bypass=root->getBoolAttribute("bypass");c.count=0;int nb=0;
         for(auto* e:root->getChildIterator()) {
             if(e->hasTagName("B")&&nb<10){
@@ -59,6 +69,7 @@ struct Session {
             }else if(e->hasTagName("F")&&c.count<Max){
                 int id=e->getIntAttribute("id",-1);
                 if(id<0||id>=Max||e->getStringAttribute("id")!=String(id))return false;
+                if(legacy&&id>=10){if(id>=10+plugins)return false;id+=Builtins-10;}
                 c.order[c.count++]=id;c.enabled[id]=e->getBoolAttribute("active");c.value[id]=number(*e,"v");
                 if(id>=Builtins){
                     auto& s=next.saved[id-Builtins];
@@ -89,6 +100,9 @@ inline bool stateChecks(){
     Session a,b; a.cfg=preset(2);a.cfg.bands[5].gain=4.5f;a.mic="private name";
     a.cfg.order[a.cfg.count++]=Builtins;a.saved[0]={"Example","Plugin-test",MemoryBlock("test",4)};
     if(!b.decode(a.encode(false),false)||b.mic.isNotEmpty()||b.cfg.bands[5].gain!=4.5f||b.saved[0].state!=a.saved[0].state)return false;
+    a.cfg.echoDelay=220;a.cfg.gateHold=180;a.light=true;
+    if(!b.decode(a.encode(true),true)||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180)return false;
+    a.cfg.echoFeedback=90;if(b.decode(a.encode(true),true))return false;a.cfg.echoFeedback=20;
     return !b.decode("<!DOCTYPE foo><foo/>",false)&&!b.decode("<XANDME schema=\"1\"/>",false)
         &&!b.decode(a.encode(false).replace("4.5","NaN"),false);
 }

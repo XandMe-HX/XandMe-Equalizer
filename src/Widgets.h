@@ -19,7 +19,7 @@ inline Image headerMark(){return logo().getClippedImage({0,64,256,128});}
 inline Font font(float size=15.f,bool bold=false){return Font(FontOptions("Segoe UI",size,bold?Font::bold:Font::plain));}
 inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool focus=false){
     if(r.isEmpty())return;
-    const auto top=body.interpolatedWith(Colours::white,.055f);
+    const auto top=body.interpolatedWith(Colours::white,.075f);
     g.setGradientFill(ColourGradient(top,r.getX(),r.getY(),body,r.getX(),r.getBottom(),false));
     g.fillRoundedRectangle(r,radius);
     g.setGradientFill(ColourGradient(colour::line.withAlpha(.48f),r.getX(),r.getY(),
@@ -72,7 +72,7 @@ struct Theme final : LookAndFeel_V4 {
     Font getComboBoxFont(ComboBox&) override{return font(15);}
     void drawComboBox(Graphics& g,int w,int h,bool down,int,int,int,int,ComboBox& box)override{
         using namespace colour;
-        glass(g,box.getLocalBounds().toFloat().reduced(1),down?field.interpolatedWith(ink,.09f):field,7,box.hasKeyboardFocus(true));
+        glass(g,box.getLocalBounds().toFloat().reduced(1),down?field.interpolatedWith(ink,.09f):field,13,box.hasKeyboardFocus(true));
         float x=w-16.f,y=h*.5f;
         g.setColour(muted);g.drawLine(x-4,y-2,x,y+2,1.5f);g.drawLine(x,y+2,x+4,y-2,1.5f);
     }
@@ -80,15 +80,34 @@ struct Theme final : LookAndFeel_V4 {
         using namespace colour;
         auto r=b.getLocalBounds().toFloat().reduced(1);
         const bool focus=b.hasKeyboardFocus(true);
+        if(b.getComponentID()=="transport"){
+            auto surface=down?r.reduced(2):r;
+            g.setColour(ink);g.fillRoundedRectangle(surface,surface.getHeight()*.5f);
+            if(hover||focus){
+                g.setColour(base.withAlpha(focus?1.f:.34f));
+                g.drawRoundedRectangle(surface.reduced(3),surface.getHeight()*.5f-3,1.3f);
+            }
+            return;
+        }
         if(b.getComponentID().isNotEmpty()&&!hover&&!down&&!focus&&!b.getToggleState())return;
         auto fill=bg.interpolatedWith(b.getToggleState()||bg==ink?base:ink,down?.15f:hover?.08f:0.f);
         if(bg==ink||b.getToggleState()){
-            g.setColour(fill);g.fillRoundedRectangle(r,7);
-            if(focus){g.setColour(base);g.drawRoundedRectangle(r.reduced(2),5,1);}
-        }else glass(g,r,fill.withMultipliedAlpha(b.isEnabled()?1.f:.48f),7,focus);
+            g.setColour(fill);g.fillRoundedRectangle(down?r.reduced(2):r,16);
+            if(focus){g.setColour(base);g.drawRoundedRectangle(r.reduced(2),14,1);}
+        }else glass(g,r,fill.withMultipliedAlpha(b.isEnabled()?1.f:.48f),15,focus);
     }
     void drawButtonText(Graphics& g,TextButton& b,bool hover,bool down)override{
         auto id=b.getComponentID();
+        if(id=="transport"){
+            float x=19.f,y=b.getHeight()*.5f;
+            g.setColour(colour::base);
+            if(b.getButtonText().startsWith("Mulai")){
+                Path play;play.addTriangle(x-3,y-6,x+6,y,x-3,y+6);g.fillPath(play);
+            }else g.fillRoundedRectangle(x-4,y-4,9,9,2);
+            g.setFont(font(15,true));
+            g.drawText(b.getButtonText(),29,0,b.getWidth()-38,b.getHeight(),Justification::centred,true);
+            return;
+        }
         if(id!="up"&&id!="down"&&id!="del"&&id!="theme"){
             LookAndFeel_V4::drawButtonText(g,b,hover,down);return;
         }
@@ -205,7 +224,10 @@ struct Graph final : Component {
         using namespace colour;
         auto a=area();
         g.fillAll(base);
-        glass(g,getLocalBounds().toFloat().reduced(1),rail,12);
+        auto face=getLocalBounds().toFloat().reduced(1);
+        glass(g,face,rail,17);
+        auto glow=ColourGradient(ink.withAlpha(.105f),xFor(config.bands[band].hz),0,ink.withAlpha(0.f),xFor(config.bands[band].hz),float(getHeight()),true);
+        g.setGradientFill(glow);g.fillRoundedRectangle(face,17);
         for(int v:{-12,0,12}){
             float y=yFor(v);g.setColour(v==0?line.withAlpha(.65f):line.withAlpha(.23f));
             g.drawHorizontalLine(int(y),a.getX(),a.getRight());
@@ -276,20 +298,39 @@ struct Graph final : Component {
 struct Meters final : Component {
     float in=0,out=0;
     String info;
-    void paint(Graphics& g) override{
+    bool pet=true,animate=motionEnabled();
+    void cat(Graphics& g,float x,float y){
         using namespace colour;
-        g.fillAll(rail);g.setColour(line.withAlpha(.3f));g.drawHorizontalLine(0,0.f,float(getWidth()));int w=getWidth();int last=w<980?190:248;
-        auto bar=[&](int y,float value,String name){
-            float db=decibels(value);int start=92,len=w-last-start-86;
-            title(g,{16,y-5,76,20},name,14,true);
+        float talk=animate?std::clamp((decibels(out)+55.f)/39.f,0.f,1.f):0.f;
+        y-=talk*2;
+        Path ears;
+        ears.addTriangle(x-15,y-3,x-14,y-16,x-4,y-8);
+        ears.addTriangle(x+15,y-3,x+14,y-16,x+4,y-8);
+        g.setColour(ink);g.fillPath(ears);g.fillRoundedRectangle(x-15,y-9,30,23,10);
+        g.setColour(rail);
+        for(float dx:{-7.f,7.f})g.fillEllipse(x+dx-1.6f,y-2,3.2f,5.f);
+        if(talk>.05f)g.fillEllipse(x-3,y+4,6,2+6*talk);
+        else {g.drawLine(x-3,y+5,x,y+7,1.4f);g.drawLine(x,y+7,x+3,y+5,1.4f);}
+    }
+    void paint(Graphics& g) override {
+        using namespace colour;
+        g.fillAll(rail);g.setColour(line.withAlpha(.32f));g.drawHorizontalLine(0,0.f,float(getWidth()));
+        const int w=getWidth(),mid=w/2,span=mid-112;
+        int offset=pet?64:18;
+        if(pet)cat(g,32.f,29.f);
+        auto bar=[&](int x,int len,float value,String name){
+            float db=decibels(value);
+            title(g,{x,6,84,20},name,14,true);
+            title(g,{x+len-80,6,80,20},(db<=-90?String("-inf"):String(db,1))+" dB",14,false,muted,Justification::centredRight);
             for(int i=0;i<60;++i){
-                g.setColour(i>=db+60?line.withAlpha(.26f):i>=57?red:i>=48?amber:ink);
-                g.fillRect(start+i*len/60.f,float(y)+1.f,len/60.f-1.5f,7.f);
+                g.setColour(i>=db+60?line.withAlpha(.3f):i>=57?red:i>=48?amber:ink);
+                g.fillRoundedRectangle(x+i*len/60.f,32.f,len/60.f-1.f,8.f,1.f);
             }
-            title(g,{w-last-82,y-6,76,20},(db<=-90?String("-inf"):String(db,1))+" dB",14,false,muted,Justification::centredRight);
         };
-        bar(11,in,"Masuk");bar(33,out,"Keluar");
-        title(g,{w-last,4,last-12,40},info,13,false,muted,Justification::centredRight);
+        bar(offset,span-offset,in,"Masuk");
+        bar(mid+112,span-18,out,"Keluar");
+        title(g,{mid+112,41,span-18,17},info,12,false,muted,Justification::centredRight);
+        title(g,{offset,41,span-offset,17},"XandMe Equalizer   /   0.3.0",12,false,muted);
     }
 };
 }

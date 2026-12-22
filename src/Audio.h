@@ -26,21 +26,25 @@ struct Listener final : AudioIODeviceCallback {
     Clip& clip;
     Pipe<Block,12> fifo;
     std::atomic<bool> enabled{false},error{false};
+    std::atomic<float> volume{.20f};
     Block current{};
-    int offset=N,played=0;
+    int offset=N,played=0,frameSize=N,clickLeft=0;
+    std::atomic<bool> tick{false};
     bool primed=false;
     explicit Listener(Clip& c):clip(c){}
     void reset(){
-        fifo.clear();current.fill(0);offset=N;played=0;primed=false;error=false;
+        fifo.clear();tick=false;clickLeft=0;frameSize=N;current.fill(0);offset=N;played=0;primed=false;error=false;
         if(clip.state>=Clip::PlayA)clip.state=Clip::Ready;
     }
-    void audioDeviceAboutToStart(AudioIODevice*) override {}
+    void audioDeviceAboutToStart(AudioIODevice* dev) override {frameSize=dev&&dev->getCurrentSampleRate()==44100.?441:N;offset=frameSize;}
     void audioDeviceStopped() override {}
     void audioDeviceError(const String&) override {error=true;}
     void audioDeviceIOCallbackWithContext(const float*const*,int,float*const* out,int num,int samples,
                                          const AudioIODeviceCallbackContext&) override {
+        if(tick.exchange(false)&&enabled.load())clickLeft=168;
+        const float mix=volume.load(std::memory_order_relaxed);
         for(int i=0;i<samples;++i){
-            if(offset==N){
+            if(offset>=frameSize){
                 int mode=clip.state.load();
                 if(mode==Clip::PlayA||mode==Clip::PlayB){
                     if(played<clip.length) {
@@ -56,7 +60,14 @@ struct Listener final : AudioIODeviceCallback {
                 }
                 offset=0;
             }
-            const float s=current[offset++]*.35f;
+            float x=float(offset++)*N/frameSize;
+            int j=std::min(int(x),N-1);
+            float value=current[j]+(current[std::min(j+1,N-1)]-current[j])*(x-j);
+            if(clickLeft>0){
+                value+=.055f*(clickLeft/168.f)*std::sin(.19f*clickLeft);
+                --clickLeft;
+            }
+            const float s=std::clamp(value*mix,-.65f,.65f);
             for(int ch=0;ch<num;++ch)out[ch][i]=s;
         }
     }
@@ -107,6 +118,7 @@ struct Stream final : AudioIODeviceCallback {
     std::chrono::steady_clock::time_point lastCallback{};
     std::atomic<bool> bad{false},visible{true};
     int fill=0,period=N;
+    bool carryMode=false;
     RateBridge toEngine,fromEngine;
     Block nativeInput{},nativeOutput{};
     Block raw{},result{};
@@ -120,7 +132,7 @@ struct Stream final : AudioIODeviceCallback {
         closeDevice(io);closeDevice(monitor);listen.reset();
         if(clip.state!=Clip::Idle) clip.state=clip.length>0?Clip::Ready:Clip::Idle;
         commands.clear();scope.clear();input=0;output=0;bad=false;
-        raw.fill(0);result.fill(0);fill=0;dsp.reset();lastCallback={};
+        raw.fill(0);result.fill(0);fill=0;carryMode=false;dsp.reset();lastCallback={};
         nativeInput.fill(0);nativeOutput.fill(0);period=N;toEngine.reset();fromEngine.reset();
     }
     String start(const Config& c) {
@@ -168,7 +180,8 @@ struct Stream final : AudioIODeviceCallback {
         monitor.reset(type->createDevice(headphones,{}));
         if(!monitor)return "Perangkat monitor tidak ada";
         BigInteger channels;channels.setBit(0);channels.setBit(1);
-        auto err=monitor->open({},channels,rate,N);
+        auto err=monitor->open({},channels,0.,N);
+        if(err.isNotEmpty()||(monitor->getCurrentSampleRate()!=44100.&&monitor->getCurrentSampleRate()!=rate)){monitor->close();err=monitor->open({},channels,rate,N);}
         if(err.isNotEmpty()){closeDevice(monitor);return "Cek headphone 48 kHz. "+err;}
         listen.error=false;monitor->start(&listen);
         if(!monitor->isPlaying()){closeDevice(monitor);return "Monitor tidak bisa diputar";}
@@ -214,7 +227,8 @@ struct Stream final : AudioIODeviceCallback {
             return;
         }
         // Fast path for 10 ms WASAPI periods. Other sizes carry one block across calls.
-        if(fill==0&&frames%N==0){
+        if(frames%N)carryMode=true;
+        if(!carryMode){
             for(int off=0;off<frames;off+=N){
                 for(int i=0;i<N;++i)raw[i]=inputs?sane(in[0][off+i]):0.f;
                 process();

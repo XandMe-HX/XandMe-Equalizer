@@ -1,6 +1,6 @@
 # XandMe Equalizer
 
-Proyek baru Windows 11 x64. Tidak memakai berkas, DSP, atau struktur VelionMicrophone. Tujuan akhir C:\Users\ASUS\Documents\XandMe-Equalizer. Saat pembuatan langsung ditolak, kerjakan salinan di workspace lalu verifikasi lokasi akhir.
+Proyek baru Windows 11 x64. Tidak memakai berkas, DSP, atau struktur VelionMicrophone. Tujuan akhir %USERPROFILE%\Documents\XandMe-Equalizer. Saat pembuatan langsung ditolak, kerjakan salinan di workspace lalu verifikasi lokasi akhir.
 
 1. Periksa ketersediaan alat, izin, logo, akun GitHub, lisensi dan API resmi. Tulis REFERENCES.md. Jangan pasang skill tanpa pemeriksaan SkillSpector.
 2. Buat proyek C++20 dan JUCE native, pisahkan pengujian DSP dari UI dan perangkat. Tanpa Rust karena belum ada benchmark pembanding. Tanpa driver, VST2, Electron atau webview.
@@ -35,3 +35,11 @@ Pada detik ke-119 pengukuran Realtek versi 0eb53da, CPU kumulatif 5,095%, RAM 11
 1. Simpan gambar kisi dan kurva pada skala fisik layar. Bangun ulang jika ukuran, tema, band atau konfigurasi berubah. Perbarui spektrum sesuai data dan kurangi panggilan statistik sistem.
 2. Jalankan satu blok RNNoise dengan state sementara sebelum memulai callback. Buang state dan hasil pemanasan. Jangan mengabaikan atau menghapus peringatan XRun saat startup.
 3. Periksa durasi dan kondisi input dari sampel berkala. Uji ulang dengan gambar, data audio, plugin dan installer dari build kandidat yang sama. Pisahkan hasil percobaan awal dari hasil versi yang dirilis.
+
+## 0.3.0 · Lanjutan 22 Desember 2026
+
+1. Cocokkan sumber dengan main 562e6f5. Pulihkan draf delapan preset, kontrol dengar langsung dan uji A/B. Pertahankan migrasi sesi lama serta batasan sumber fisik.
+2. Pisahkan pemrosesan lokal dan pengontrol OBS asli. Sertakan skrip pemasang enam filter dan slot ReaPlugs. Pemilihan DLL serta editor berada di OBS. Jangan memodifikasi koleksi saat memasang aplikasi.
+3. Adaptasi jendela Auralys yang ditinjau langsung. Panel perangkat, header tetap, kontrol audio tengah dan meter, respons hover, kucing reaktif opsional. Gunakan JUCE tanpa webview. Hormati opsi animasi Windows.
+4. Uji lewat GitHub Actions Windows x64, dua tema dan tiga skala. Periksa keluaran, pelepasan aplikasi serta VST3. Ukur perangkat lokal terpisah. Jangan menyatakan latensi perangkat dari latensi DSP.
+5. Setelah verifikasi, terbitkan prarilis privat dan uji pintasan versi baru. Bersihkan hanya salinan program uji yang teridentifikasi. Pertahankan preset, plugin dan proyek terpisah.

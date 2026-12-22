@@ -94,7 +94,16 @@ int main(int argc,char** argv) try {
     c=Config{}; c.order[1]=c.order[0]; check(!valid(c),"duplicate filter rejected");
     c=Config{}; c.bands[3].q=0; check(!valid(c),"invalid Q rejected");
     c=Config{}; c.value[Gate]=std::numeric_limits<float>::infinity();check(!valid(c),"invalid threshold rejected");
-    for (int i=0;i<4;++i) check(valid(preset(i)),"factory preset");
+    for (int i=0;i<8;++i) check(valid(preset(i)),"factory preset");
+    check(!preset(4).active(Gate)&&preset(4).value[TrimGain]>=6&&preset(4).value[Denoise]<20,"quiet speech path");
+    check(!preset(5).active(Gate)&&preset(5).value[Click]==100,"keyboard preset");
+    c=alone(TrimGain);c.value[TrimGain]=6;check(std::abs(response(c,1000)-6)<.05,"gain stage");
+    check(response(alone(Expander),1000,.0001f)<-12,"expander attenuation");
+    c=alone(RoomEcho);c.echoDelay=50;c.echoFeedback=0;c.value[RoomEcho]=20;
+    b.fill(0);b[13]=.5f;e.run(c,b);
+    for(int i=1;i<=5;++i){b.fill(0);e.run(c,b);if(i<5)check(b[13]==0,"echo interval");}
+    check(std::abs(b[13]-.1f)<.00001f,"echo tap");
+    c.echoFeedback=99;check(!valid(c),"echo feedback cap");
     c=alone(Limit); c.enabled[Eq]=true;c.order[1]=Eq;c.count=2;c.bands[5]={1000,10,1};
     auto left=response(c,1000,.6f);std::swap(c.order[0],c.order[1]);
     check(left>response(c,1000,.6f)+1,"filter order");

@@ -18,7 +18,7 @@ inline int visualCheck(File path) {
         int h=w==1366?768:1080;
         const float scale=percent/100.f;
         ui.setSize(int(w/scale),int(h/scale)-80); // reserve logical space for the taskbar and title
-        if(ui.filters.getBottom()>ui.status.getY()||ui.meters.getY()<ui.status.getBottom()
+        if(ui.start.getBounds().getCentreX()!=ui.getWidth()/2||ui.start.getY()<ui.meters.getY()||ui.filters.getBottom()>ui.status.getY()||ui.meters.getY()<ui.status.getBottom()
             ||ui.plot.getBottom()>ui.db.getY()||ui.plot.getWidth()<400||ui.filters.getHeight()%38!=0||ui.filters.getHeight()<38
             ||ui.undo.getX()<ui.split()+170||ui.hz.getWidth()<110||ui.obs.getX()<ui.split()+180
             ||ui.obs.getRight()>ui.add.getX()||ui.mode.getRight()>ui.getWidth()||ui.plot.getHeight()<105)return 33;
@@ -53,10 +53,15 @@ inline int visualCheck(File path) {
     for(auto mode:{Clip::PlayA,Clip::PlayB}){
         a.clip.state=mode;
         a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
-        if(std::abs(monitorL[100]-.123f*.35f)>1.e-6f||monitorR[200]!=monitorL[200])return 44;
+        if(std::abs(monitorL[100]-.123f*.20f)>1.e-6f||monitorR[200]!=monitorL[200])return 44;
         a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
         if(a.clip.state!=Clip::Ready||monitorL[0]!=0)return 45;
     }
+    a.listen.enabled=true;a.listen.volume=.16f;
+    if(!a.listen.fifo.push(a.raw)||!a.listen.fifo.push(a.raw))return 70;
+    a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
+    if(std::abs(monitorL[111]-.123f*.16f)>1.e-6f||monitorL[111]!=monitorR[111])return 71;
+    a.listen.enabled=false;a.listen.reset();
     // Exercise carryover when the WASAPI block is not a multiple of 480.
     std::array<float,128> chunk{},bypass{};
     const float* micIn[]{chunk.data()};
@@ -91,7 +96,7 @@ inline int visualCheck(File path) {
     }
     if(a.blocks!=448||a.bad||a.fill!=0||energy<4000||energy>5300||std::abs((peakAt-900)-633)>5)return 62;
     const double bridgeMs=(peakAt-900)/44.1;
-    a.period=N;a.fill=0;
+    a.period=N;a.fill=0;a.carryMode=false;
     // Measure only sample delay through the internal DSP with all effects enabled.
     a.cfg.bypass=false;a.cfg.enabled.fill(true);
     // RNNoise suppresses stationary broadband noise. Excite it with gliding voiced harmonics.
@@ -170,14 +175,18 @@ struct Measurement final : DocumentWindow, private juce::Timer {
     int seconds=0,step=0;
     double start=0,cpuStart=0,peak=0;
     Measurement(File folder,bool useMic,int duration)
-        : DocumentWindow("XandMe Equalizer",colour::base,closeButton),
+        : DocumentWindow("XandMe Equalizer",colour::base,allButtons),
           report(folder.getChildFile("measurement.txt")),live(useMic),seconds(duration) {
-        setUsingNativeTitleBar(true);setContentNonOwned(&ui,false);
+        setUsingNativeTitleBar(true);setResizable(true,true);setResizeLimits(800,398,4096,2304);setContentNonOwned(&ui,false);
         auto area=Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
         centreWithSize(std::max(800,std::min(1120,area.getWidth()-24)),std::max(398,std::min(690,area.getHeight()-54)));
         ui.setInterceptsMouseClicks(true,false);
     }
     ~Measurement() override {juce::Timer::stopTimer();ui.audio.stop();clearContentComponent();}
+    void minimisationStateChanged(bool mini)override{
+        DocumentWindow::minimisationStateChanged(mini);
+        ui.audio.visible=!mini;
+    }
     void closeButtonPressed() override {finish(51);}
     void finish(int code){
         juce::Timer::stopTimer();ui.audio.stop();JUCEApplication::getInstance()->setApplicationReturnValue(code);JUCEApplication::quit();
@@ -187,12 +196,12 @@ struct Measurement final : DocumentWindow, private juce::Timer {
         auto& a=ui.audio;
         ui.cfg=preset(2);ui.cfg.enabled.fill(true);ui.refresh();
         ui.left.presets.setSelectedId(3,dontSendNotification);
-        ui.left.start.setButtonText("Pengujian berjalan");
-        ui.left.start.setEnabled(false);
+        ui.start.setButtonText("Pengujian berjalan");
+        ui.start.setEnabled(false);
         // A keyboard shortcut on a test control must not restart the stream.
-        ui.left.start.onClick=nullptr;ui.left.presets.onChange=nullptr;
+        ui.start.onClick=nullptr;ui.left.presets.onChange=nullptr;
         ui.left.mic.onChange=nullptr;ui.left.phones.onChange=nullptr;ui.left.output.onChange=nullptr;
-        const String label=live?"Tes mikrofon Realtek tanpa rekaman":"Tes sintetis tanpa mikrofon";
+        const String label=live?"Uji otomatis Realtek - kontrol dikunci, tanpa rekaman":"Tes sintetis tanpa mikrofon";
         setName(label);ui.say(label+" | Tutup untuk berhenti");
         setVisible(true);
         if(live){
@@ -229,7 +238,7 @@ struct Measurement final : DocumentWindow, private juce::Timer {
                     +" callback_frames="+String(a.io?a.io->getCurrentBufferSizeSamples():N)+" stream_rate="+String(a.period*100)
                     +" xruns="+String(xrun)+" input_latency_samples="+String(a.io?a.io->getInputLatencyInSamples():0)
                     +" periods_over_30ms="+String((int)a.gaps.load())+" device_error="+String(int(a.bad.load()))+"\n";
-                ui.say(String(live?"Tes mic lokal":"Simulasi")+"   "+String(int(elapsed))+" / "+String(seconds)+" dtk     CPU "+String(cpu,2)+"%     RAM "+String(peak,1)+" MB");
+                if(a.visible.load())ui.say(String(live?"Tes mic lokal":"Simulasi")+"   "+String(int(elapsed))+" / "+String(seconds)+" dtk     CPU "+String(cpu,2)+"%     RAM "+String(peak,1)+" MB");
                 if(!report.replaceWithText(summary)){finish(56);return;}
                 if(elapsed>=seconds||a.bad){finish(a.bad||a.blocks.load()<unsigned(seconds*98)?57:0);return;}
             }

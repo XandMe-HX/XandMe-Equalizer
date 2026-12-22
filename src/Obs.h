@@ -59,9 +59,16 @@ struct ObsPreset {
                 cfg.order[cfg.count++]=id;cfg.enabled[id]=true;
                 cfg.value[id]=std::clamp(v,ranges[id].lo,ranges[id].hi);effects.add(label);
             };
-            if(kind=="gain_filter")put(Eq,number("db",0),"Gain");
-            else if(kind=="limiter_filter")put(Limit,number("threshold",-6),"Limiter");
-            else if(kind=="noise_gate_filter")put(Gate,number("open_threshold",-26),"Noise gate");
+            if(kind=="gain_filter")put(TrimGain,number("db",0),"Gain");
+            else if(kind=="limiter_filter"){put(Limit,number("threshold",-6),"Limiter");cfg.limitRelease=std::clamp(number("release_time",60),5.f,500.f);}
+            else if(kind=="noise_gate_filter"){
+                put(Gate,number("open_threshold",-26),"Noise gate");
+                cfg.gateHold=std::clamp(number("hold_time",200),0.f,500.f);
+                cfg.gateRelease=std::clamp(number("release_time",150),10.f,800.f);
+            }else if(kind=="expander_filter"){
+                put(Expander,number("threshold",-40),"Expander");
+                cfg.expandRatio=std::clamp(number("ratio",2),1.f,8.f);
+            }
             else if(kind.startsWith("noise_suppress_filter")&&settings["method"].toString()!="speex")
                 put(Denoise,100,"RNNoise");
             else if(kind=="compressor_filter"){
@@ -88,8 +95,8 @@ struct ObsPreset {
 };
 inline bool obsChecks(){
     ObsPreset p,q;
-    return p.parse(R"obs({"DesktopAudioDevice1":{"id":"wasapi_output_capture","filters":[{"id":"compressor_filter"}]},"AuxAudioDevice1":{"id":"wasapi_input_capture","filters":[{"id":"gain_filter","settings":{"db":6}},{"id":"noise_suppress_filter","settings":{}},{"id":"vst_filter","settings":{"plugin_path":"C:/Vst/ReaEQ.dll"}},{"id":"limiter_filter","settings":{"threshold":-3}}]}})obs")
-        &&p.desktop&&p.cfg.count==3&&p.cfg.value[Eq]==6&&p.cfg.value[Limit]==-3
+    return p.parse(R"obs({"DesktopAudioDevice1":{"id":"wasapi_output_capture","filters":[{"id":"compressor_filter"}]},"AuxAudioDevice1":{"id":"wasapi_input_capture","filters":[{"id":"gain_filter","settings":{"db":6}},{"id":"noise_suppress_filter","settings":{}},{"id":"expander_filter","settings":{"threshold":-48,"ratio":3}},{"id":"vst_filter","settings":{"plugin_path":"C:/Vst/ReaEQ.dll"}},{"id":"limiter_filter","settings":{"threshold":-3}}]}})obs")
+        &&p.desktop&&p.cfg.count==4&&p.cfg.value[TrimGain]==6&&p.cfg.value[Expander]==-48&&p.cfg.expandRatio==3&&p.cfg.value[Limit]==-3
         &&p.cfg.index(Comp)<0&&p.external.size()==1&&p.external[0]=="ReaEQ.dll"
         &&!q.parse(R"obs({"sources":[{"id":"wasapi_output_capture","filters":[]}]})obs")
         &&!q.parse(String::repeatedString("[",80)+String::repeatedString("]",80));
