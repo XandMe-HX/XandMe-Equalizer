@@ -25,7 +25,7 @@ struct Clip {
 struct Listener final : AudioIODeviceCallback {
     Clip& clip;
     Pipe<Block,12> fifo;
-    std::atomic<bool> enabled{false},error{false};
+    std::atomic<bool> enabled{false},rawMonitor{false},error{false};
     std::atomic<float> volume{.20f};
     Block current{};
     int offset=N,played=0,frameSize=N,clickLeft=0;
@@ -37,7 +37,7 @@ struct Listener final : AudioIODeviceCallback {
         if(clip.state>=Clip::PlayA)clip.state=Clip::Ready;
     }
     void audioDeviceAboutToStart(AudioIODevice* dev) override {frameSize=dev&&dev->getCurrentSampleRate()==44100.?441:N;offset=frameSize;}
-    void audioDeviceStopped() override {}
+    void audioDeviceStopped() override {error=true;}
     void audioDeviceError(const String&) override {error=true;}
     void audioDeviceIOCallbackWithContext(const float*const*,int,float*const* out,int num,int samples,
                                          const AudioIODeviceCallbackContext&) override {
@@ -174,12 +174,12 @@ struct Stream final : AudioIODeviceCallback {
         return {};
     }
     String openMonitor() {
-        if(monitor&&monitor->isPlaying())return {};
+        if(monitor&&monitor->isPlaying()&&monitor->getName()==headphones)return {};
         if(!type||headphones.isEmpty()||cableName(headphones)||headphones==cable)return "Pilih headphone untuk mendengar tes";
         closeDevice(monitor);
         monitor.reset(type->createDevice(headphones,{}));
         if(!monitor)return "Perangkat monitor tidak ada";
-        BigInteger channels;channels.setBit(0);channels.setBit(1);
+        BigInteger channels;channels.setBit(0);if(monitor->getOutputChannelNames().size()>1)channels.setBit(1);
         auto err=monitor->open({},channels,0.,N);
         if(err.isNotEmpty()||(monitor->getCurrentSampleRate()!=44100.&&monitor->getCurrentSampleRate()!=rate)){monitor->close();err=monitor->open({},channels,rate,N);}
         if(err.isNotEmpty()){closeDevice(monitor);return "Cek headphone 48 kHz. "+err;}
@@ -196,7 +196,7 @@ struct Stream final : AudioIODeviceCallback {
         result=raw;
         dsp->run(cfg,result,[this](int slot,Block& b){rack.run(slot,b);});
         clip.capture(raw,result);
-        if(listen.enabled.load()&&clip.state<Clip::PlayA)listen.fifo.push(result);
+        if(listen.enabled.load()&&clip.state<Clip::PlayA)listen.fifo.push(listen.rawMonitor.load()?raw:result);
         if(visible.load(std::memory_order_relaxed)){
             scope.push(result);
             float a=0,b=0;

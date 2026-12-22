@@ -11,7 +11,7 @@ namespace xm {
 constexpr int rate=48000, N=480, plugins=6;
 constexpr double pi=std::numbers::pi;
 using Block=std::array<float,N>;
-enum Filter {High,Hum,Click,Denoise,Tail,Gate,Eq,Comp,Agc,Limit,TrimGain,Expander,RoomEcho,Builtins,Max=Builtins+plugins};
+enum Filter {High,Hum,Click,Denoise,Tail,Gate,Eq,Comp,Agc,Limit,TrimGain,Expander,RoomEcho,Notch,Optical,Upward,VoicePitch,Builtins,Max=Builtins+plugins};
 struct Range { const char* name; const char* unit; float lo,hi,step,initial; };
 inline constexpr Range ranges[Builtins]={
     {"High-pass","Hz",20,250,1,80}, {"Dengung 50 Hz","Q",5,60,1,22},
@@ -19,7 +19,9 @@ inline constexpr Range ranges[Builtins]={
     {"Reduksi ekor gema","%",0,85,1,35}, {"Noise gate","dB",-75,-20,1,-52},
     {"Equalizer","dB",-15,15,.5,0}, {"Kompresor","dB",-45,0,.5,-18},
     {"AGC","dB",-35,-10,.5,-20}, {"Limiter","dB",-12,0,.5,-1},
-    {"Gain","dB",-18,18,.5,0},{"Expander","dB",-75,-20,1,-56},{"Echo","%",0,40,1,12}
+    {"Gain","dB",-18,18,.5,0},{"Expander","dB",-75,-20,1,-56},{"Echo","%",0,40,1,12},
+    {"Anti-ngiing","Hz",100,12000,1,3200},{"Opto","dB",-42,0,.5,-18},
+    {"Angkat vokal","dB",0,12,.5,4},{"Ubah nada","st",-12,12,.5,0}
 };
 struct Band { float hz=1000,gain=0,q=1; };
 struct Config {
@@ -38,7 +40,8 @@ struct Config {
             order[i]=i;
             if (i<Builtins) { value[i]=ranges[i].initial; enabled[i]=i!=Tail && i!=Agc && i<TrimGain; }
         }
-        order[Limit]=TrimGain;order[TrimGain]=Expander;order[Expander]=RoomEcho;order[RoomEcho]=Limit;
+        order[Limit]=TrimGain;order[TrimGain]=Expander;order[Expander]=RoomEcho;for(int i=RoomEcho;i<Builtins-1;++i)order[i]=i+1;
+        order[Builtins-1]=Limit;
     }
     int index(int id) const {
         for(int i=0;i<count;++i) if(order[i]==id) return i;
@@ -52,8 +55,8 @@ inline Config preset(int p) {
         {-3,-1,1,-1.5f,-1,0,1,2,1.5f,.5f},{0,0,0,0,0,0,0,0,0,0},
         {-3,-2,0,-1,0,1,2,1,0,0},{-4,-2,-1,-1,0,0,1,1.5f,-2,-3},
         {-4,-3,-1,-2,-1,0,1,1,-1,-1},{-3,-2,0,-1,0,0,1,1,0,-1}};
-    p=std::clamp(p,0,7);
-    for(int i=0;i<10;++i) c.bands[i].gain=curves[p][i];
+    p=std::clamp(p,0,10);
+    for(int i=0;i<10;++i) c.bands[i].gain=curves[p<8?p:3][i];
     // A partial mix preserves consonants even if RNNoise classifies speech as noise.
     c.enabled[Gate]=false;c.value[Denoise]=32;c.value[Gate]=-65;
     if(p==0) { c.value[Eq]=4; }
@@ -67,6 +70,17 @@ inline Config preset(int p) {
         if(p==5){c.value[High]=78;c.value[Denoise]=12;c.value[TrimGain]=5;c.value[Click]=100;c.value[Comp]=-21;}
         if(p==6){c.value[High]=85;c.value[Denoise]=32;c.value[TrimGain]=6;c.enabled[Tail]=true;c.value[Tail]=63;}
         if(p==7){c.enabled[RoomEcho]=true;c.value[Denoise]=20;c.value[TrimGain]=4;c.value[RoomEcho]=16;}
+    }
+    if(p==4||p==5||p>=8){
+        for(auto id:{Gate,Denoise,Tail,Click,Agc,Expander})c.enabled[id]=false;
+        c.enabled[Comp]=p==4||p==5;
+        if(p>=8){
+            c.value[High]=65;c.value[TrimGain]=3;
+            c.enabled[Optical]=p!=9;c.enabled[Upward]=p==10;
+            c.bands[6].gain=p==9?1.f:1.5f;
+            c.bands[7].gain=p==9?2.f:0.f;
+            c.value[Limit]=-2;
+        }
     }
     return c;
 }
@@ -114,10 +128,43 @@ struct Biquad {
         return 10*std::log10(power(b0,b1,b2)/power(1,a1,a2));
     }
 };
+// Two overlapping variable delays. No model, heap or background worker.
+class VoiceChanger {
+    std::array<float,1024> ring{};
+    unsigned head=0;
+    float phase=0;
+    bool active=false;
+    float read(float t) const noexcept {
+        float d=2+960*t;
+        unsigned i=unsigned(d);
+        float a=ring[(head-i)&1023u];
+        return a+(d-float(i))*(ring[(head-i-1)&1023u]-a);
+    }
+public:
+    void reset() noexcept {active=false;}
+    void process(Block& block,float semitones) noexcept {
+        if(semitones==0){reset();return;}
+        if(!active){ring.fill(0);head=0;phase=0;active=true;}
+        float step=(1-std::exp2(semitones/12.f))/960.f;
+        for(float& x:block){
+            ring[head]=x;
+            float other=phase<.5f?phase+.5f:phase-.5f;
+            float t=1-std::abs(phase*2-1);
+            float weight=t*t*(3-2*t);
+            x=read(phase)*weight+read(other)*(1-weight);
+            head=(head+1)&1023u;
+            phase+=step;
+            if(phase>=1)phase-=1;
+            if(phase<0)phase+=1;
+        }
+    }
+};
 class Engine {
     std::unique_ptr<DenoiseState,decltype(&rnnoise_destroy)> noise{rnnoise_create(nullptr),rnnoise_destroy};
     std::array<Biquad,10> eq{};
-    Biquad high,hum;
+    Biquad high,hum,notch;
+    VoiceChanger voice;
+    float optoGain=1,lift=1;
     Block history[2]{},temp{},wet{};
     int pos=0;
     float prev=0,thresholdEnv=0,open=0,compEnv=0,gain=1,tail=0;
@@ -158,6 +205,10 @@ public:
     template<typename Host>
     void run(const Config& c, Block& b, Host&& vst) noexcept {
         for(auto& x:b) x=sane(x);
+        if(!c.active(VoicePitch))voice.reset();
+        if(!c.active(Optical))optoGain=1;
+        if(!c.active(Upward))lift=1;
+        if(!c.active(Notch))notch=Biquad{};
         if(!c.active(Denoise)) hasWet=false;
         if(!c.active(RoomEcho))delayCount=0;
         if(c.bypass) return;
@@ -165,6 +216,21 @@ public:
             const int id=c.order[n]; if(!c.enabled[id]) continue;
             float v=c.value[id];
             switch(id) {
+                case Notch:notch.set(Hum,{v,0,26});notch.process(b);break;
+                case VoicePitch:voice.process(b,v);break;
+                case Optical:{
+                    float target=linear(-.65f*std::max(0.f,decibels(rms(b))-v));
+                    float speed=target<optoGain?.0015f:.00015f/(1+3*(1-optoGain));
+                    for(auto& x:b){optoGain+=(target-optoGain)*speed;x*=optoGain;}
+                    break;
+                }
+                case Upward:{
+                    float db=decibels(rms(b));
+                    float target=linear(std::clamp((-22-db)*.45f,0.f,v)*std::clamp((db+70)/16,0.f,1.f));
+                    float speed=target>lift?.00065f:.003f;
+                    for(auto& x:b){lift+=(target-lift)*speed;x*=lift;}
+                    break;
+                }
                 case High: high.set(High,{v,0,.7071f});high.process(b);break;
                 case Hum: hum.set(Hum,{50,0,v});hum.process(b);break;
                 case Click: soften(b,v*.01f);break;

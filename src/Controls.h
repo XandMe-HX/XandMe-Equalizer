@@ -34,7 +34,7 @@ struct Row final : Component {
         down.setBounds(r.removeFromRight(34).reduced(2,0));
         up.setBounds(r.removeFromRight(34).reduced(2,0));
         on.setBounds(r.removeFromLeft(std::min(194,r.getWidth()/2)));
-        amount.setBounds(r.reduced(6,0));
+        amount.setBounds(r.withSizeKeepingCentre(std::min(360,r.getWidth()),r.getHeight()).reduced(4,0));
         editor.setBounds(r.reduced(6,0));
     }
     void paint(Graphics& g)override{
@@ -61,7 +61,9 @@ struct Row final : Component {
             if(id==Agc)label+=" | target";
             setup(amount,label,range.lo,range.hi,range.step," "+String(range.unit));
             amount.setValue(c.value[id],dontSendNotification);
-            amount.setEnabled(c.enabled[id]);
+            amount.setEnabled(c.enabled[id]);amount.setDoubleClickReturnValue(true,range.initial);
+            amount.setMouseDragSensitivity(250);
+            if(id==Denoise)amount.setTooltip("Campuran RNNoise. 100% untuk hasil model penuh. Matikan untuk nyanyian.");
         }
     }
 };
@@ -126,7 +128,8 @@ struct Left final : Component {
     ComboBox mic,output,phones,presets;
     TextButton route{"Unduh VB-CABLE"},load{"Impor"},save{"Ekspor"},
         rec{"Rekam tes 10 dtk"},a{"A - Asli"},b{"B - Hasil"};
-    ToggleButton monitor{"Dengar langsung"};
+    ToggleButton monitor{"Dengar"};
+    TextButton source{"Hasil"};
     Slider volume;
     static int visibleHeight(int available){
         // End a short sidebar between controls. The rest is reachable by scrolling.
@@ -136,10 +139,11 @@ struct Left final : Component {
     Left() {
         mic.setTitle("Mikrofon");output.setTitle("Keluaran virtual");phones.setTitle("Headphone monitor");presets.setTitle("Preset");
         mic.setTextWhenNothingSelected("Pilih mikrofon");phones.setTextWhenNothingSelected("Pilih headphone");
-        presets.addItemList(StringArray{"Discord","Gaming","Streaming","Rekaman","Suara pelan","Keyboard renyah","Redam gema","Echo ringan"},1);
+        presets.addItemList(StringArray{"Discord","Gaming","Streaming","Rekaman","Suara pelan","Keyboard renyah","Redam gema","Echo ringan","Bernyanyi","Keyboard natural","Vokal konser"},1);
         presets.setTextWhenNothingSelected("Kustom");
         for(Component* c:std::array<Component*,11>{&mic,&output,&phones,&presets,&route,&load,&save,&rec,&a,&b,&monitor})addAndMakeVisible(*c);
-        addAndMakeVisible(volume);
+        addAndMakeVisible(volume);addAndMakeVisible(source);
+        source.setTooltip("Ganti suara asli atau hasil filter di headphone. Keluaran virtual tetap diproses.");
         setup(volume,"Volume monitor dan tes",1,65,1," %");
         volume.setValue(20,dontSendNotification);
         route.setComponentID("link");
@@ -153,7 +157,9 @@ struct Left final : Component {
     }
     void paint(Graphics& g) override{
         g.fillAll(colour::rail);
-        auto label=[&](int y,String s){title(g,{12,y,getWidth()-24,22},s,14,true,colour::muted);};
+        auto label=[&](int y,String s){int icon=y==6?7:y==135?6:y==68?8:-1;
+            if(icon>=0)if(auto* theme=dynamic_cast<Theme*>(&getLookAndFeel()))theme->glyphs.paint(g,icon,21,float(y+11),.85f);
+            int x=icon>=0?36:12;title(g,{x,y,getWidth()-x-8,22},s,14,true,colour::muted);};
         label(6,"Mikrofon");label(68,"Preset suara");label(135,"Dengar suara sendiri");
         label(262,"Bandingkan suara");label(363,"Keluaran virtual");label(465,"Berkas preset");
         title(g,{12,229,58,22},"Volume",14,false,colour::muted);
@@ -166,7 +172,7 @@ struct Left final : Component {
             int half=(w-8)/2;l.setBounds(x,y,half,29);r.setBounds(x+half+8,y,half,29);
         };
         full(mic,30);full(presets,92);
-        full(phones,159);full(monitor,192);volume.setBounds(x+52,226,w-52,28);
+        full(phones,159);monitor.setBounds(x,192,w-72,30);source.setBounds(x+w-68,192,68,30);volume.setBounds(x+52,226,w-52,28);
         full(rec,286);pair(a,b,324);
         full(output,387);full(route,422);pair(load,save,489);
     }

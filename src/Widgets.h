@@ -1,6 +1,7 @@
 #pragma once
 #include "State.h"
 #include "Platform.h"
+#include "Lucide.h"
 
 namespace xm {
 namespace colour {
@@ -28,10 +29,11 @@ inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool f
     g.drawRoundedRectangle(r,radius,focus?1.7f:1.f);
 }
 struct Theme final : LookAndFeel_V4 {
+    Glyphs glyphs;
     Theme(){setDefaultSansSerifTypefaceName("Segoe UI");apply(false);}
     void apply(bool light){
         using namespace colour;
-        palette(light);
+        palette(light);glyphs.load(light);
         setColour(AlertWindow::backgroundColourId,rail);
         setColour(AlertWindow::textColourId,ink);
         setColour(AlertWindow::outlineColourId,line);
@@ -98,6 +100,17 @@ struct Theme final : LookAndFeel_V4 {
     }
     void drawButtonText(Graphics& g,TextButton& b,bool hover,bool down)override{
         auto id=b.getComponentID();
+        if(id=="up"||id=="down"||id=="del"){
+            glyphs.paint(g,id=="up"?0:id=="down"?1:2,b.getWidth()*.5f,b.getHeight()*.5f+(down?1:0),b.isEnabled()?(hover?1.f:.76f):.25f);
+            return;
+        }
+        if(b.getButtonText()=="Pengaturan"||b.getButtonText()=="Urungkan"||b.getButtonText()=="+ Filter"){
+            int i=b.getButtonText()=="Pengaturan"?3:b.getButtonText()=="Urungkan"?4:5;
+            glyphs.paint(g,i,13,b.getHeight()*.5f,b.isEnabled()?.9f:.34f);
+            g.setColour(colour::ink.withAlpha(b.isEnabled()?.96f:.4f));g.setFont(font(13,true));
+            g.drawFittedText(i==5?String("Filter"):b.getButtonText(),25,0,b.getWidth()-28,b.getHeight(),Justification::centred,1);
+            return;
+        }
         if(id=="transport"){
             float x=19.f,y=b.getHeight()*.5f;
             g.setColour(colour::base);
@@ -108,7 +121,7 @@ struct Theme final : LookAndFeel_V4 {
             g.drawText(b.getButtonText(),29,0,b.getWidth()-38,b.getHeight(),Justification::centred,true);
             return;
         }
-        if(id!="up"&&id!="down"&&id!="del"&&id!="theme"){
+        if(id!="theme"){
             LookAndFeel_V4::drawButtonText(g,b,hover,down);return;
         }
         float x=b.getWidth()*.5f,y=b.getHeight()*.5f;
@@ -122,12 +135,6 @@ struct Theme final : LookAndFeel_V4 {
                 g.drawEllipse(x-4,y-4,8,8,1.5f);
                 for(int i=0;i<8;++i){auto a=float(i*pi/4);auto dx=std::cos(a),dy=std::sin(a);g.drawLine(x+6*dx,y+6*dy,x+9*dx,y+9*dy,1.4f);}
             }
-        }else if(id=="del"){
-            g.drawLine(x-6,y-4,x+6,y-4,1.4f);g.drawLine(x-2,y-6,x+2,y-6,1.4f);
-            g.drawRoundedRectangle(x-4,y-4,8,10,1.3f,1.4f);
-        }else{
-            float sign=id=="up"?1.f:-1.f;
-            g.drawLine(x-4.5f,y+2*sign,x,y-2.5f*sign,1.6f);g.drawLine(x,y-2.5f*sign,x+4.5f,y+2*sign,1.6f);
         }
     }
     void drawToggleButton(Graphics& g,ToggleButton& b,bool hover,bool)override{

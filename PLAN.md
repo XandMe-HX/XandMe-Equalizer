@@ -47,3 +47,10 @@ Pada detik ke-119 pengukuran Realtek versi 0eb53da, CPU kumulatif 5,095%, RAM 11
 ## 0.3.1 · Penyesuaian setelah pemeriksaan gambar
 
 Pada 1366×768 skala 150% sebuah kontrol monitor melewati batas gulir panel kiri. Letakkan perangkat dengar, volume dan preset lebih tinggi. Periksa batas tiap kontrol dan urutan fokus. Tampilkan nama preset lagi saat sesi pulih. Biarkan mesin DSP dan WASAPI dari 689d377 tetap identik agar pengukuran bisa dibandingkan. Catat versi biner uji fisik secara terpisah.
+
+## 0.4.0 candidate, 22 Dec 2026
+- [x] Audit 0.3.1, Windows job 51029074824 and prior incomplete Realtek report. No evidence establishing why the prior session ended.
+- [x] Implement monitor source selection, endpoint safety, diagnostic Stop, natural presets, manual notch, opto-style compressor, upward dynamics and independent DSP pitch. No Rust or AI runtime.
+- [x] Add command search, redo, system appearance, three meter speeds, Lucide graphics, context actions.
+- [ ] Verify Windows build, automated routing, regression, UI and VST3 fixtures. Run full 30 min Realtek and cable/earphone tests before release.
+- [ ] Remaining: bilingual coverage, editable shortcuts, duplicate filter instances, advanced motion, real ReaPlugs UI via OBS, hardware hotplug, install/cleanup and private release.

@@ -45,6 +45,8 @@ inline int visualCheck(File path) {
     ui.plot.band=5;
     ui.toggle();if(!ui.cfg.bypass)return 35;
     ui.undoLast();if(ui.cfg.bypass)return 36;
+    ui.undoLast(true);if(!ui.cfg.bypass)return 74;
+    ui.undoLast();if(ui.cfg.bypass)return 75;
     ui.list.shift(Eq,-1);if(ui.cfg.index(Eq)!=Eq-1)return 37;
     ui.removeFilter(Eq);if(ui.cfg.index(Eq)>=0)return 38;
     ui.undoLast();if(ui.cfg.index(Eq)<0)return 39;
@@ -67,6 +69,13 @@ inline int visualCheck(File path) {
     a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
     if(std::abs(monitorL[111]-.123f*.16f)>1.e-6f||monitorL[111]!=monitorR[111])return 71;
     a.listen.enabled=false;a.listen.reset();
+    a.cfg.bypass=false;a.cfg.enabled.fill(false);a.cfg.enabled[TrimGain]=true;a.cfg.value[TrimGain]=6;
+    a.listen.enabled=true;Block heard{};
+    for(bool rawMode:{true,false}){
+        ui.setRawMonitor(rawMode);a.raw.fill(.1f);a.process();
+        if(!a.listen.fifo.pop(heard)||heard!=(rawMode?a.raw:a.result)||a.result[100]<.18f)return 76;
+    }
+    a.listen.enabled=false;a.listen.reset();a.cfg=Config{};a.cfg.bypass=true;
     // Exercise carryover when the WASAPI block is not a multiple of 480.
     std::array<float,128> chunk{},bypass{};
     const float* micIn[]{chunk.data()};
@@ -185,7 +194,10 @@ struct Measurement final : DocumentWindow, private juce::Timer {
         setUsingNativeTitleBar(true);setResizable(true,true);setResizeLimits(800,398,4096,2304);setContentNonOwned(&ui,false);
         auto area=Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
         centreWithSize(std::max(800,std::min(1120,area.getWidth()-24)),std::max(398,std::min(690,area.getHeight()-54)));
-        ui.setInterceptsMouseClicks(true,false);
+        for(int i=0;i<ui.getNumChildComponents();++i){
+            auto* child=ui.getChildComponent(i);
+            if(child!=&ui.start)child->setEnabled(false);
+        }
     }
     ~Measurement() override {juce::Timer::stopTimer();ui.audio.stop();clearContentComponent();}
     void minimisationStateChanged(bool mini)override{
@@ -201,10 +213,10 @@ struct Measurement final : DocumentWindow, private juce::Timer {
         auto& a=ui.audio;
         ui.cfg=preset(2);ui.cfg.enabled.fill(true);ui.refresh();
         ui.left.presets.setSelectedId(3,dontSendNotification);
-        ui.start.setButtonText("Pengujian berjalan");
-        ui.start.setEnabled(false);
+        ui.start.setButtonText("Hentikan uji");
+        ui.start.setEnabled(true);
         // A keyboard shortcut on a test control must not restart the stream.
-        ui.start.onClick=nullptr;ui.left.presets.onChange=nullptr;
+        ui.start.onClick=[this]{finish(51);};ui.left.presets.onChange=nullptr;
         ui.left.mic.onChange=nullptr;ui.left.phones.onChange=nullptr;ui.left.output.onChange=nullptr;
         const String label=live?"Uji otomatis Realtek - kontrol dikunci, tanpa rekaman":"Tes sintetis tanpa mikrofon";
         setName(label);ui.say(label+" | Tutup untuk berhenti");

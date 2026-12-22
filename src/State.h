@@ -7,14 +7,17 @@ struct Session {
     Config cfg=preset(0);
     std::array<Recall,plugins> saved;
     String mic,cable,headphones;
+    int motion=1;
+    bool rawMonitor=false,followSystem=false;
     bool guided=false,light=false,pet=true,clicks=false;
     String encode(bool local) const {
         XmlElement root("XANDME");
-        root.setAttribute("schema",2);
+        root.setAttribute("schema",3);
         root.setAttribute("holdMs",cfg.gateHold);root.setAttribute("closeMs",cfg.gateRelease);
         root.setAttribute("limitMs",cfg.limitRelease);root.setAttribute("expand",cfg.expandRatio);
         root.setAttribute("delayMs",cfg.echoDelay);root.setAttribute("feedback",cfg.echoFeedback);
         if(local) {
+            root.setAttribute("motion",motion);root.setAttribute("rawMonitor",int(rawMonitor));root.setAttribute("system",int(followSystem));
             root.setAttribute("pet",int(pet));root.setAttribute("clicks",int(clicks));root.setAttribute("light",int(light));root.setAttribute("mic",mic);root.setAttribute("cable",cable);
             root.setAttribute("headphones",headphones);root.setAttribute("guide",int(guided));
         }
@@ -42,9 +45,12 @@ struct Session {
         auto root=parseXML(xml);
         if(!root||!root->hasTagName("XANDME"))return false;
         bool legacy=root->getStringAttribute("schema")=="1";
-        if(!legacy&&root->getStringAttribute("schema")!="2")return false;
-        Session next;next.pet=pet;next.clicks=clicks;
+        bool v2=root->getStringAttribute("schema")=="2";
+        if(!legacy&&!v2&&root->getStringAttribute("schema")!="3")return false;
+        Session next;next.motion=motion;next.rawMonitor=rawMonitor;next.followSystem=followSystem;next.pet=pet;next.clicks=clicks;
         if(local){
+            next.motion=std::clamp(root->getIntAttribute("motion",1),0,2);
+            next.rawMonitor=root->getBoolAttribute("rawMonitor");next.followSystem=root->getBoolAttribute("system");
             next.pet=root->getBoolAttribute("pet",true);next.clicks=root->getBoolAttribute("clicks",false);next.light=root->getBoolAttribute("light");next.mic=root->getStringAttribute("mic");next.cable=root->getStringAttribute("cable");
             next.headphones=root->getStringAttribute("headphones");next.guided=root->getBoolAttribute("guide");
         }else{next.light=light;next.mic=mic;next.cable=cable;next.headphones=headphones;next.guided=guided;}
@@ -70,6 +76,7 @@ struct Session {
                 int id=e->getIntAttribute("id",-1);
                 if(id<0||id>=Max||e->getStringAttribute("id")!=String(id))return false;
                 if(legacy&&id>=10){if(id>=10+plugins)return false;id+=Builtins-10;}
+                else if(v2&&id>=13){if(id>=13+plugins)return false;id+=Builtins-13;}
                 c.order[c.count++]=id;c.enabled[id]=e->getBoolAttribute("active");c.value[id]=number(*e,"v");
                 if(id>=Builtins){
                     auto& s=next.saved[id-Builtins];
