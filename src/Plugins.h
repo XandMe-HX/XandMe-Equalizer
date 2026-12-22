@@ -8,6 +8,14 @@
 
 namespace xm {
 using namespace juce;
+// Selected before constructing any window. Never switched on an audio callback.
+inline bool englishUI=false;
+inline const char* uiText(const char* id,const char* en) noexcept {return englishUI?en:id;}
+inline const char* filterLabel(int id){
+    static constexpr const char* names[]={"High-pass","50 Hz hum","De-click","RNNoise","Reduce echo tail","Noise gate","Equalizer","Compressor","AGC","Limiter","Gain","Expander","Echo","Notch","Opto","Vocal lift","Pitch shift"};
+    static_assert(std::size(names)==Builtins);
+    return englishUI?names[id]:ranges[id].name;
+}
 inline File home() {
     return File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("XandMe Equalizer");
 }
@@ -111,17 +119,17 @@ struct PluginSlot {
     String load(AudioPluginFormatManager& manager,const PluginDescription& d) {
         String error;
         auto p=manager.createPluginInstance(d,rate,N,error);
-        if(!p)return error.isEmpty()?"VST3 gagal dimuat":error;
+        if(!p)return error.isEmpty()?uiText("VST3 gagal dimuat","VST3 failed to load"):error;
         p->disableNonMainBuses();
         auto io=p->getBusesLayout();
-        if(io.inputBuses.isEmpty()||io.outputBuses.isEmpty()) return "Plugin ini bukan efek audio";
+        if(io.inputBuses.isEmpty()||io.outputBuses.isEmpty()) return uiText("Plugin ini bukan efek audio","This plugin is not an audio effect");
         io.inputBuses.set(0,AudioChannelSet::stereo());io.outputBuses.set(0,AudioChannelSet::stereo());
         if(!p->setBusesLayout(io)) {
             io.inputBuses.set(0,AudioChannelSet::mono());io.outputBuses.set(0,AudioChannelSet::mono());
             p->setBusesLayout(io);
         }
         int channels=std::max(p->getTotalNumInputChannels(),p->getTotalNumOutputChannels());
-        if(channels<1||channels>16||p->getTotalNumOutputChannels()<1)return "Format kanal VST3 tidak didukung";
+        if(channels<1||channels>16||p->getTotalNumOutputChannels()<1)return uiText("Format kanal VST3 tidak didukung","Unsupported VST3 channel layout");
         p->setRateAndBufferSizeDetails(rate,N);
         p->prepareToPlay(rate,N);
         reset();desc=d;

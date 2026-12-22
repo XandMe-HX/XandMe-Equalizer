@@ -7,8 +7,10 @@ struct Session {
     Config cfg=preset(0);
     std::array<Recall,plugins> saved;
     String mic,cable,headphones;
+    std::array<String,Max> labels{};
+    int monitorKey='M',findKey='K';
     int motion=1;
-    bool rawMonitor=false,followSystem=false;
+    bool english=false,rawMonitor=false,followSystem=false;
     bool guided=false,light=false,pet=true,clicks=false;
     String encode(bool local) const {
         XmlElement root("XANDME");
@@ -17,6 +19,8 @@ struct Session {
         root.setAttribute("limitMs",cfg.limitRelease);root.setAttribute("expand",cfg.expandRatio);
         root.setAttribute("delayMs",cfg.echoDelay);root.setAttribute("feedback",cfg.echoFeedback);
         if(local) {
+            root.setAttribute("monitorKey",monitorKey);root.setAttribute("findKey",findKey);
+            root.setAttribute("english",int(english));
             root.setAttribute("motion",motion);root.setAttribute("rawMonitor",int(rawMonitor));root.setAttribute("system",int(followSystem));
             root.setAttribute("pet",int(pet));root.setAttribute("clicks",int(clicks));root.setAttribute("light",int(light));root.setAttribute("mic",mic);root.setAttribute("cable",cable);
             root.setAttribute("headphones",headphones);root.setAttribute("guide",int(guided));
@@ -30,6 +34,7 @@ struct Session {
         for(int i=0;i<cfg.count;++i) {
             int id=cfg.order[i];
             auto* e=root.createNewChildElement("F");
+            if(labels[id].isNotEmpty())e->setAttribute("label",labels[id]);
             e->setAttribute("id",id);e->setAttribute("active",int(cfg.enabled[id]));
             e->setAttribute("v",cfg.value[id]);
             if(id>=Builtins){
@@ -47,9 +52,12 @@ struct Session {
         bool legacy=root->getStringAttribute("schema")=="1";
         bool v2=root->getStringAttribute("schema")=="2";
         if(!legacy&&!v2&&root->getStringAttribute("schema")!="3")return false;
-        Session next;next.motion=motion;next.rawMonitor=rawMonitor;next.followSystem=followSystem;next.pet=pet;next.clicks=clicks;
+        Session next;next.monitorKey=monitorKey;next.findKey=findKey;next.english=english;next.motion=motion;next.rawMonitor=rawMonitor;next.followSystem=followSystem;next.pet=pet;next.clicks=clicks;
         if(local){
-            next.motion=std::clamp(root->getIntAttribute("motion",1),0,2);
+            next.monitorKey=root->getIntAttribute("monitorKey",'M');next.findKey=root->getIntAttribute("findKey",'K');
+            if(!(next.monitorKey=='M'||next.monitorKey=='L'||next.monitorKey=='J'))next.monitorKey='M';
+            if(!(next.findKey=='K'||next.findKey=='F'||next.findKey=='G'))next.findKey='K';
+            next.english=root->getBoolAttribute("english");next.motion=std::clamp(root->getIntAttribute("motion",1),0,2);
             next.rawMonitor=root->getBoolAttribute("rawMonitor");next.followSystem=root->getBoolAttribute("system");
             next.pet=root->getBoolAttribute("pet",true);next.clicks=root->getBoolAttribute("clicks",false);next.light=root->getBoolAttribute("light");next.mic=root->getStringAttribute("mic");next.cable=root->getStringAttribute("cable");
             next.headphones=root->getStringAttribute("headphones");next.guided=root->getBoolAttribute("guide");
@@ -77,6 +85,7 @@ struct Session {
                 if(id<0||id>=Max||e->getStringAttribute("id")!=String(id))return false;
                 if(legacy&&id>=10){if(id>=10+plugins)return false;id+=Builtins-10;}
                 else if(v2&&id>=13){if(id>=13+plugins)return false;id+=Builtins-13;}
+                next.labels[id]=e->getStringAttribute("label").removeCharacters("\r\n\t").trim().substring(0,32);
                 c.order[c.count++]=id;c.enabled[id]=e->getBoolAttribute("active");c.value[id]=number(*e,"v");
                 if(id>=Builtins){
                     auto& s=next.saved[id-Builtins];
@@ -107,8 +116,12 @@ inline bool stateChecks(){
     Session a,b; a.cfg=preset(2);a.cfg.bands[5].gain=4.5f;a.mic="private name";
     a.cfg.order[a.cfg.count++]=Builtins;a.saved[0]={"Example","Plugin-test",MemoryBlock("test",4)};
     if(!b.decode(a.encode(false),false)||b.mic.isNotEmpty()||b.cfg.bands[5].gain!=4.5f||b.saved[0].state!=a.saved[0].state)return false;
-    a.cfg.echoDelay=220;a.cfg.gateHold=180;a.light=true;
-    if(!b.decode(a.encode(true),true)||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180)return false;
+    a.monitorKey='L';a.findKey='F';a.labels[Eq]="Studio";a.english=true;a.rawMonitor=true;a.motion=2;a.cfg.echoDelay=220;a.cfg.gateHold=180;a.light=true;
+    if(!b.decode(a.encode(true),true)||b.monitorKey!='L'||b.findKey!='F'||b.labels[Eq]!="Studio"||!b.english||!b.rawMonitor||b.motion!=2||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180)return false;
+    Session old;
+    old.cfg.count=1;old.cfg.order[0]=Builtins;old.saved[0]=a.saved[0];
+    auto xml=old.encode(false).replace("schema=\"3\"","schema=\"2\"").replace("id=\"17\"","id=\"13\"");
+    if(!b.decode(xml,false)||b.cfg.order[0]!=Builtins||b.saved[0].uid!="Plugin-test")return false;
     a.cfg.echoFeedback=90;if(b.decode(a.encode(true),true))return false;a.cfg.echoFeedback=20;
     return !b.decode("<!DOCTYPE foo><foo/>",false)&&!b.decode("<XANDME schema=\"1\"/>",false)
         &&!b.decode(a.encode(false).replace("4.5","NaN"),false);

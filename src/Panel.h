@@ -11,12 +11,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     Graph plot{cfg};
     FilterList list{cfg};
     Left left;
-    Viewport sidebar,filters;
+    SmoothPane sidebar,filters;
     Meters meters;
     ComboBox band;
     Slider hz,db,q;
-    TextButton undo{"Urungkan"},bypass{"Bypass"},more{"Pengaturan"},help{"Panduan"},add{"+ Filter"},vst{"+ VST3"};
-    TextButton start{"Mulai audio"},mode{"Tema"},obs{"OBS Studio"};
+    TextButton undo{uiText("Urungkan","Undo")},bypass{"Bypass"},more{uiText("Pengaturan","Settings")},help{uiText("Panduan","Guide")},add{"+ Filter"},vst{"+ VST3"};
+    TextButton start{uiText("Mulai audio","Start audio")},mode{uiText("Tema","Theme")},obs{"OBS Studio"};
     Label status;
     double animation=-1,lastCheck=0;
     bool statusError=false;
@@ -25,7 +25,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     String monitorEndpoint;
     void setRawMonitor(bool raw){
         session.rawMonitor=raw;audio.listen.rawMonitor=raw;
-        left.source.setButtonText(raw?"Asli":"Hasil");
+        left.source.setButtonText(raw?uiText("Asli","Raw"):uiText("Hasil","Filtered"));
         left.source.setToggleState(raw,dontSendNotification);
     }
     ScanJob scan;
@@ -47,14 +47,14 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         addMouseListener(this,true);
         addAndMakeVisible(mode);addAndMakeVisible(obs);
         mode.setComponentID("theme");mode.onClick=[this]{session.followSystem=false;setTheme(!session.light);};
-        obs.setTooltip("Pilih rantai asli OBS atau impor parameter ke XandMe");
+        obs.setTooltip(uiText("Pilih rantai asli OBS atau impor parameter ke XandMe","Use native OBS filters or import settings"));
         obs.onClick=[this]{obsMenu();};
         for(auto* b:{&help,&more,&undo,&bypass,&obs})b->setComponentID("quiet");
         sidebar.setViewedComponent(&left,false);filters.setViewedComponent(&list,false);
         for(auto* v:{&filters,&sidebar}){v->setScrollBarsShown(true,false);v->setScrollBarThickness(10);}
         for(int i=1;i<=10;++i)band.addItem("Band "+String(i),i);
-        band.setTitle("Band EQ");
-        setup(hz,"Frekuensi",20,20000,1," Hz",1000);setup(db,"Penguatan",-15,15,.1," dB");setup(q,"Lebar band Q",.2,12,.05," Q",1);
+        band.setTitle(uiText("Band EQ","EQ band"));
+        setup(hz,uiText("Frekuensi","Frequency"),20,20000,1," Hz",1000);setup(db,uiText("Penguatan","Gain"),-15,15,.1," dB");setup(q,uiText("Lebar band Q","Bandwidth Q"),.2,12,.05," Q",1);
         band.onChange=[this]{plot.band=std::max(0,band.getSelectedItemIndex());selectBand();};
         for(auto* s:{&hz,&db,&q}){
             s->onDragStart=[this]{remember();};
@@ -79,7 +79,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 int id=cfg.order[n];if(id<Builtins)continue;
                 next.order[next.count++]=id;next.enabled[id]=cfg.enabled[id];
             }
-            cfg=next;refresh();publish();
+            for(int i=0;i<Builtins;++i)session.labels[i].clear();cfg=next;refresh();publish();
         };
         left.save.onClick=[this]{filePreset(true);};left.load.onClick=[this]{filePreset(false);};
         setRawMonitor(session.rawMonitor);
@@ -90,7 +90,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             Stream::closeDevice(audio.monitor);audio.listen.error=false;
             if(audio.clip.state>=Clip::PlayA)audio.clip.state=Clip::Ready;
             monitorEndpoint=resolveMonitor();activity();
-            say("Output monitor dipilih. Aktifkan Dengar untuk memulai.");
+            say(uiText("Output monitor dipilih. Aktifkan Dengar untuk memulai.","Monitor device selected. Turn on Listen to begin."));
         };
         left.mic.onChange=left.output.onChange=[this]{
             session.mic=left.mic.getText();session.cable=left.output.getSelectedId()>1?left.output.getText():String{};
@@ -103,18 +103,18 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         left.monitor.onClick=[this]{
             if(left.monitor.getToggleState()){
                 if(!ensureAudio()||!monitorReady()){left.monitor.setToggleState(false,dontSendNotification);return;}
-                audio.listen.enabled=true;say("Monitor aktif. Pakai earphone. Turunkan Volume bila suara berulang.");
-            }else {audio.listen.enabled=false;say("Monitor mati");}
+                audio.listen.enabled=true;say(uiText("Monitor aktif. Pakai earphone. Turunkan Volume bila suara berulang.","Monitor on. Use headphones. Reduce volume if you hear feedback."));
+            }else {audio.listen.enabled=false;say(uiText("Monitor mati","Monitor off"));}
         };
         left.rec.onClick=[this]{if(ensureAudio())audio.clip.record();};
         left.a.onClick=[this]{play(Clip::PlayA);};left.b.onClick=[this]{play(Clip::PlayB);};
         undo.onClick=[this]{undoLast();};
-        bypass.onClick=[this]{toggle();};bypass.setTooltip("Lewati seluruh rantai | Ctrl+Alt+B");
+        bypass.onClick=[this]{toggle();};bypass.setTooltip(uiText("Lewati seluruh rantai | Ctrl+Alt+B","Bypass all filters | Ctrl+Alt+B"));
         more.onClick=[this]{settings();};help.onClick=[this]{guide();};
         add.onClick=[this]{addFilter();};vst.onClick=[this]{pluginMenu();};
-        setTheme(session.light);
+        motionChanged();setTheme(session.light);
         if(!test&&audio.type){audio.type->addListener(this);listChanged=true;}
-        else {left.output.addItem("Tes lokal",1);left.output.setSelectedId(1,dontSendNotification);}
+        else {left.output.addItem(uiText("Tes lokal","Local test"),1);left.output.setSelectedId(1,dontSendNotification);}
         if(!restored)cfg=preset(4);
         if(!hasVst()){
             auto current=session.encode(false);
@@ -123,8 +123,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 if(item.encode(false)==current){left.presets.setSelectedId(i+1,dontSendNotification);break;}
             }
         }
-        say(!session.guided?"Pakai earphone, lalu pilih Dengar langsung untuk mencoba suara.":"Siap. Klik Mulai audio.");
-        meters.info="Audio tidak aktif";
+        say(!session.guided?uiText("Pakai earphone, lalu pilih Dengar untuk mencoba suara.","Put on headphones and select Listen to try your mic."):uiText("Siap. Klik Mulai audio.","Ready. Select Start audio."));
+        meters.info=uiText("Audio tidak aktif","Audio inactive");
         refresh();activity();
         if(!test)startTimer(40);
         setSize(1120,690);
@@ -142,8 +142,14 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         start.setColour(TextButton::buttonColourId,colour::ink);
         start.setColour(TextButton::textColourOffId,colour::base);
         status.setColour(Label::textColourId,statusError?colour::amber:colour::muted);
-        mode.setTitle(light?"Mode gelap":"Mode terang");mode.setTooltip(mode.getTitle());
+        mode.setTitle(light?uiText("Mode gelap","Dark mode"):uiText("Mode terang","Light mode"));mode.setTooltip(mode.getTitle());
         sendLookAndFeelChange();repaint();
+    }
+    void motionChanged(){
+        bool move=session.motion!=2&&motionEnabled();
+        filters.animate=sidebar.animate=move;
+        for(auto& r:list.rows)r.spotlight=move&&session.motion==0;
+        if(!move){animation=-1;plot.reveal=1;plot.repaint();}
     }
     void entrance(){
         if(!preview&&session.motion!=2&&motionEnabled()){animation=Time::getMillisecondCounterHiRes();plot.reveal=0;startTimer(16);}
@@ -155,13 +161,13 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     }
     void guide() {
         session.guided=true;
-        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Mulai dengan mikrofonmu",
-            "1. Pilih mikrofon fisik dan preset. Klik Mulai audio.\n\n"
-            "2. Untuk Discord atau OBS, pilih CABLE Input di sini dan CABLE Output sebagai mic tujuan. Biarkan speaker atau headphone sebagai keluaran Windows. Matikan Audio Desktop di OBS untuk rekaman mic saja.\n\n"
-            "3. Gunakan headphone dengan volume rendah untuk tes A/B. Rekaman hanya di RAM. Tombol X keluar sepenuhnya. Minimalkan ke taskbar atau pilih Lanjutan > Simpan ke tray.\n\n"
-            "4. OBS Studio menyediakan skrip asli dan impor setelan. Untuk ReaPlugs gunakan Mic/Aux > Filter > Buka antarmuka plugin di OBS. Editor VST3 ada di baris plugin XandMe.\n\n"
-            "Geser titik EQ untuk mengubah Hz dan dB. Q mengatur lebar band. Ctrl+Alt+B untuk bypass. Ctrl+Z untuk urungkan.",
-            "Mengerti",this);
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Mulai dengan mikrofonmu","Start with your microphone"),
+            String(uiText("1. Pilih mikrofon fisik dan preset. Klik Mulai audio.\n\n","1. Choose a physical microphone and a preset. Select Start audio.\n\n"))
+            + uiText("2. Untuk Discord atau OBS, pilih CABLE Input di sini dan CABLE Output sebagai mic tujuan. Biarkan speaker atau headphone sebagai keluaran Windows. Matikan Audio Desktop di OBS untuk rekaman mic saja.\n\n","2. For Discord or OBS choose CABLE Input here and CABLE Output as the destination mic. Keep Windows on speakers or headphones. Disable Desktop Audio in OBS for mic-only recordings.\n\n")
+            + uiText("3. Gunakan headphone dengan volume rendah untuk tes A/B. Rekaman hanya di RAM. Tombol X keluar sepenuhnya. Minimalkan ke taskbar atau pilih Pengaturan > Simpan ke tray.\n\n","3. Test A/B at low volume on headphones. Clips stay in RAM. X exits completely. Minimize to the taskbar or use Settings > Hide to tray.\n\n")
+            + uiText("4. OBS Studio menyediakan skrip asli dan impor setelan. Untuk ReaPlugs gunakan Mic/Aux > Filter > Buka antarmuka plugin di OBS. Editor VST3 ada di baris plugin XandMe.\n\n","4. Use the OBS script or import settings. For ReaPlugs select Mic/Aux > Filters > Open Plugin Interface in OBS. VST3 editors open from the filter row.\n\n")
+            + uiText("Geser titik EQ untuk mengubah Hz dan dB. Q mengatur lebar band. Ctrl+Alt+B untuk bypass. Ctrl+Z untuk urungkan.","Drag EQ points to set frequency and gain. Q controls bandwidth. Ctrl+Alt+B bypasses filters. Ctrl+Z undoes a change."),
+            uiText("Mengerti","Got it"),this);
     }
     void audioDeviceListChanged()override{listChanged=true;}
     String resolveMonitor(){
@@ -175,8 +181,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         audio.type->scanForDevices();
         auto inputs=audio.type->getDeviceNames(true),outputs=audio.type->getDeviceNames(false);
         auto& l=left;l.mic.clear(dontSendNotification);l.output.clear(dontSendNotification);l.phones.clear(dontSendNotification);
-        l.output.addItem("Tes lokal",1);
-        l.phones.addItem("Bawaan Windows",1);
+        l.output.addItem(uiText("Tes lokal","Local test"),1);
+        l.phones.addItem(uiText("Bawaan Windows","Windows default"),1);
         if(!microphoneName(session.mic))session.mic.clear();
         if(!cableName(session.cable))session.cable.clear();
         for(auto name:inputs)if(microphoneName(name))l.mic.addItem(name,l.mic.getNumItems()+1);
@@ -194,7 +200,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(session.headphones.isEmpty())l.phones.setSelectedId(1,dontSendNotification);
         monitorEndpoint=resolveMonitor();
         if(audio.monitor&&audio.headphones!=monitorEndpoint)audio.listen.error=true;
-        l.phones.setTooltip(monitorEndpoint.isEmpty()?"Pilih output fisik":monitorEndpoint);
+        l.phones.setTooltip(monitorEndpoint.isEmpty()?uiText("Pilih output fisik","Choose a physical output"):monitorEndpoint);
         set(l.mic,session.mic);set(l.phones,session.headphones);
         if(session.cable.isEmpty())l.output.setSelectedId(1,dontSendNotification);else set(l.output,session.cable);
         listChanged=false;activity();
@@ -205,17 +211,17 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(wantsAudio){
             if(!audio.type||!audio.type->getDeviceNames(true).contains(audio.mic)||
               (audio.cable.isNotEmpty()&&!audio.type->getDeviceNames(false).contains(audio.cable)))
-                error="Menunggu perangkat yang dipilih. Periksa sambungan atau pilih perangkat lain.";
+                error=uiText("Menunggu perangkat yang dipilih. Periksa sambungan atau pilih perangkat lain.","Waiting for the device. Check its connection or select another device.");
             else error=audio.start(cfg);
             if(error.isEmpty()&&audio.listen.enabled){error=audio.openMonitor();if(error.isNotEmpty()){audio.listen.enabled=false;left.monitor.setToggleState(false,dontSendNotification);}}
         }else{audio.listen.enabled=false;left.monitor.setToggleState(false,dontSendNotification);}
         if(!audio.io){
-            meters.in=meters.out=0;meters.info="Audio tidak aktif";
+            meters.in=meters.out=0;meters.info=uiText("Audio tidak aktif","Audio inactive");
             plot.levels.fill(0);plot.ring.fill(0);plot.repaint();meters.repaint();
         }
         if(error.isNotEmpty())say(error,true);
-        else say(!wantsAudio?"Audio berhenti":session.cable.isEmpty()?"Tes lokal aktif | Suara belum dikirim ke aplikasi lain":"Aktif | Pilih CABLE Output di Discord atau OBS");
-        start.setButtonText(wantsAudio?"Hentikan audio":"Mulai audio");
+        else say(!wantsAudio?uiText("Audio berhenti","Audio stopped"):session.cable.isEmpty()?uiText("Tes lokal aktif | Suara belum dikirim ke aplikasi lain","Local test active | Audio stays in this app"):uiText("Aktif | Pilih CABLE Output di Discord atau OBS","Active | Select CABLE Output in Discord or OBS"));
+        start.setButtonText(wantsAudio?uiText("Hentikan audio","Stop audio"):uiText("Mulai audio","Start audio"));
         activity();repaint(0,0,getWidth(),54);
     }
     bool ensureAudio(){
@@ -237,10 +243,10 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         left.monitor.setEnabled(ready&&monitorEndpoint.isNotEmpty());
         left.volume.setEnabled(!preview);
         if(preview)return;
-        left.monitor.setTooltip("Pakai earphone. Menyalakan monitor juga memulai mikrofon.");
+        left.monitor.setTooltip(uiText("Pakai earphone. Menyalakan monitor juga memulai mikrofon.","Use headphones. Monitoring also starts the microphone."));
         left.rec.setEnabled(ready&&state<Clip::PlayA);
-        left.rec.setButtonText(state==Clip::Recording?"Hentikan tes "+String(audio.clip.length.load()/100)+" dtk":"Rekam tes 10 dtk");
-        for(auto* b:{&left.a,&left.b}){b->setEnabled(state==Clip::Ready&&monitorEndpoint.isNotEmpty());b->setTooltip("Rekam tes dan pilih headphone");}
+        left.rec.setButtonText(state==Clip::Recording?uiText("Hentikan tes ","Stop test ")+String(audio.clip.length.load()/100)+uiText(" dtk"," s"):uiText("Rekam tes 10 dtk","Record 10 s"));
+        for(auto* b:{&left.a,&left.b}){b->setEnabled(state==Clip::Ready&&monitorEndpoint.isNotEmpty());b->setTooltip(uiText("Rekam tes dan pilih headphone","Record a test and choose headphones"));}
         left.a.setToggleState(state==Clip::PlayA,dontSendNotification);
         left.b.setToggleState(state==Clip::PlayB,dontSendNotification);
     }
@@ -261,21 +267,33 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(history.size()>=24)history.pop_front();
         history.push_back(session);undo.setEnabled(true);
     }
-    void toggle(){remember();cfg.bypass=!cfg.bypass;refresh();publish();say(cfg.bypass?"Bypass aktif | Suara asli":"Rantai filter aktif");}
+    void toggle(){remember();cfg.bypass=!cfg.bypass;refresh();publish();say(cfg.bypass?uiText("Bypass aktif | Suara asli","Bypass on | Raw microphone"):uiText("Rantai filter aktif","Filters active"));}
     bool keyPressed(const KeyPress& k)override{
         if(preview||!k.getModifiers().isCtrlDown())return false;
+        if(k.getKeyCode()==session.monitorKey){left.monitor.triggerClick();return true;}
+        if(k.getKeyCode()==session.findKey){findFilter();return true;}
         switch(k.getKeyCode()){
             case 'Z':undoLast(k.getModifiers().isShiftDown());return true;
             case 'Y':undoLast(true);return true;
-            case 'M':left.monitor.triggerClick();return true;
-            case 'K':findFilter();return true;
             default:return false;
         }
     }
+    void renameFilter(int id){
+        auto* box=new AlertWindow(uiText("Ubah nama","Rename"),uiText("Kosongkan untuk memakai nama asli.","Leave blank to restore the original name."),MessageBoxIconType::NoIcon);
+        box->addTextEditor("name",list.rows[id].on.getButtonText());
+        box->getTextEditor("name")->setInputRestrictions(32);
+        box->addButton(uiText("Simpan","Save"),1,KeyPress(KeyPress::returnKey));
+        box->addButton(uiText("Batal","Cancel"),0,KeyPress(KeyPress::escapeKey));
+        box->enterModalState(true,ModalCallbackFunction::create([p=self(),box,id](int ok){
+            if(!p||!ok||p->cfg.index(id)<0)return;
+            p->remember();p->session.labels[id]=box->getTextEditorContents("name").trim();p->refresh();p->adjust();
+        }),true);
+        box->getTextEditor("name")->grabKeyboardFocus();
+    }
     void findFilter(){
-        auto* box=new AlertWindow("Cari filter","Ketik nama filter untuk membuka barisnya.",MessageBoxIconType::NoIcon);
-        box->addTextEditor("query",{});box->addButton("Cari",1,KeyPress(KeyPress::returnKey));
-        box->addButton("Batal",0,KeyPress(KeyPress::escapeKey));
+        auto* box=new AlertWindow(uiText("Cari filter","Find filter"),uiText("Ketik nama filter untuk membuka barisnya.","Enter part of the filter name."),MessageBoxIconType::NoIcon);
+        box->addTextEditor("query",{});box->addButton(uiText("Cari","Find"),1,KeyPress(KeyPress::returnKey));
+        box->addButton(uiText("Batal","Cancel"),0,KeyPress(KeyPress::escapeKey));
         box->enterModalState(true,ModalCallbackFunction::create([p=self(),box](int ok){
             if(!ok||!p)return;
             auto q=box->getTextEditorContents("query").trim();if(q.isEmpty())return;
@@ -285,7 +303,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                     p->filters.setViewPosition(0,r.getY());r.on.grabKeyboardFocus();return;
                 }
             }
-            p->say("Filter tidak ditemukan");
+            p->say(uiText("Filter tidak ditemukan","No matching filter"));
         }),true);
         box->getTextEditor("query")->grabKeyboardFocus();
     }
@@ -296,24 +314,24 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         Session previous=std::move(from.back());from.pop_back();
         bool mismatch=false;
         for(int i=0;i<plugins;++i)if(previous.saved[i].uid!=session.saved[i].uid)mismatch=true;
-        cfg=previous.cfg;
+        cfg=previous.cfg;session.labels=previous.labels;
         if(mismatch){audio.stop();for(int i=0;i<plugins;++i)
             if(previous.saved[i].uid!=session.saved[i].uid)audio.rack.slots[i].reset();
-            session.saved=std::move(previous.saved);reopen();say("Untuk efek yang dilepas, pilih ulang berkas VST3.");}
+            session.saved=std::move(previous.saved);reopen();say(uiText("Untuk efek yang dilepas, pilih ulang berkas VST3.","Select the VST3 file again to restore this effect."));}
         refresh();adjust();
     }
     void removeFilter(int id) {
         int n=cfg.index(id);if(n<0)return;
         if(id>=Builtins){audio.stop();storePlugins();}
         remember();
-        std::move(cfg.order.begin()+n+1,cfg.order.begin()+cfg.count,cfg.order.begin()+n);--cfg.count;
+        std::move(cfg.order.begin()+n+1,cfg.order.begin()+cfg.count,cfg.order.begin()+n);--cfg.count;session.labels[id].clear();
         if(id>=Builtins){audio.rack.slots[id-Builtins].reset();session.saved[id-Builtins]={};reopen();}
         refresh();adjust();
     }
     void addFilter(){
         PopupMenu menu;
-        for(int i=0;i<Builtins;++i)menu.addItem(i+1,ranges[i].name,cfg.index(i)<0,cfg.index(i)>=0);
-        menu.addSeparator();menu.addItem(30,"Plugin VST3...");
+        for(int i=0;i<Builtins;++i)menu.addItem(i+1,filterLabel(i),cfg.index(i)<0,cfg.index(i)>=0);
+        menu.addSeparator();menu.addItem(30,uiText("Plugin VST3...","VST3 plugin..."));
         menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&add),[p=self()](int id){
             if(!p||!id)return;
             if(id==30){p->pluginMenu();return;}
@@ -326,7 +344,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         for(int i=0;i<plugins;++i)if(auto* fx=audio.rack.slots[i].fx.get()){
             MemoryBlock state;fx->getStateInformation(state);
             if(state.getSize()<=1024*1024)session.saved[i].state=std::move(state);
-            else say("State VST3 melebihi 1 MiB. Setelan plugin ini tidak disimpan.",true);
+            else say(uiText("State VST3 melebihi 1 MiB. Setelan plugin ini tidak disimpan.","Plugin state exceeds 1 MiB and was not saved."),true);
         }
     }
     void mouseDown(const MouseEvent& e)override{
@@ -336,11 +354,16 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(!row)return;
             int id=row->id;
             PopupMenu m;
+            auto glyph=[this](int n)->std::unique_ptr<Drawable>{
+                if(auto* look=dynamic_cast<Theme*>(&getLookAndFeel()))if(auto& shape=look->glyphs.shapes[n])return shape->createCopy();
+                return {};
+            };
             m.addSectionHeader(row->on.getButtonText());
-            m.addItem(1,cfg.enabled[id]?"Nonaktifkan":"Aktifkan",row->on.isEnabled());
-            m.addItem(2,id<Builtins?"Atur ulang nilai":"Buka editor");
-            m.addSeparator();m.addItem(3,"Naikkan",row->up.isEnabled());m.addItem(4,"Turunkan",row->down.isEnabled());
-            m.addSeparator();m.addItem(5,"Hapus filter");
+            m.addItem(6,uiText("Ubah nama","Rename"));
+            m.addItem(1,cfg.enabled[id]?uiText("Nonaktifkan","Disable"):uiText("Aktifkan","Enable"),row->on.isEnabled());
+            m.addItem(2,id<Builtins?uiText("Atur ulang nilai","Reset value"):uiText("Buka editor","Open editor"),true,false,glyph(4));
+            m.addSeparator();m.addItem(3,uiText("Naikkan","Move up"),row->up.isEnabled(),false,glyph(0));m.addItem(4,uiText("Turunkan","Move down"),row->down.isEnabled(),false,glyph(1));
+            m.addSeparator();m.addItem(5,uiText("Hapus filter","Remove filter"),true,false,glyph(2));
             m.showMenuAsync(PopupMenu::Options(),[p=self(),id](int action){
                 if(!p||!action||p->cfg.index(id)<0)return;
                 auto& r=p->list.rows[id];
@@ -351,51 +374,52 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 }
                 if(action==3||action==4)p->list.shift(id,action==3?-1:1);
                 if(action==5)p->removeFilter(id);
+                if(action==6)p->renameFilter(id);
             });return;
         }
-        if(session.clicks&&audio.listen.enabled&&dynamic_cast<Button*>(e.originalComponent)!=nullptr)audio.listen.tick=true;
+        if(session.clicks&&audio.listen.enabled&&(dynamic_cast<Button*>(e.originalComponent)||dynamic_cast<Slider*>(e.originalComponent)))audio.listen.tick=true;
     }
     void obsMenu(){
         PopupMenu menu;
-        menu.addItem(1,"Filter asli OBS dan ReaPlugs...");
-        menu.addItem(2,"Impor setelan dari koleksi OBS...");
+        menu.addItem(1,uiText("Filter asli OBS dan ReaPlugs...","Native OBS filters and ReaPlugs..."));
+        menu.addItem(2,uiText("Impor setelan dari koleksi OBS...","Import OBS scene settings..."));
         menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&obs),[p=self()](int id){
             if(!p||!id)return;
             if(id==2){p->openObs();return;}
             auto script=executable().getSiblingFile("XandMe-OBS.lua");
-            if(!script.existsAsFile()){p->say("Skrip pendamping tidak ditemukan. Gunakan pemasang versi 0.3.1.",true);return;}
+            if(!script.existsAsFile()){p->say(uiText("Skrip pendamping tidak ditemukan. Gunakan pemasang versi 0.4.0.","Companion script missing. Reinstall this version."),true);return;}
             script.revealToUser();
-            AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Rantai asli OBS",
-                "Di OBS, buka Alat > Skrip > + dan pilih XandMe-OBS.lua dari folder yang terbuka.\n\n"
-                "Pilih sumber mikrofon fisik tanpa filter. Tekan Pasang 6 filter + slot VST 2.x. Buka Filter OBS, pilih ReaComp di XM 05b dan tekan Open Plugin Interface.\n\n"
-                "Gunakan satu jalur audio. Hentikan audio XandMe saat memakai rantai asli di OBS. Editor VST2 berjalan di OBS.",
-                "Mengerti",p.getComponent());
+            AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Rantai asli OBS","Native OBS chain"),
+                String(uiText("Di OBS, buka Alat > Skrip > + dan pilih XandMe-OBS.lua dari folder yang terbuka.\n\n","In OBS choose Tools > Scripts > + and select XandMe-OBS.lua from the folder shown.\n\n"))
+                + uiText("Pilih sumber mikrofon fisik tanpa filter. Tekan Pasang 6 filter + slot VST 2.x. Buka Filter OBS, pilih ReaComp di XM 05b dan tekan Open Plugin Interface.\n\n","Choose an unfiltered mic. Add the six filters and VST2 slot. Open OBS Filters, choose ReaComp in XM 05b and click Open Plugin Interface.\n\n")
+                + uiText("Gunakan satu jalur audio. Hentikan audio XandMe saat memakai rantai asli di OBS. Editor VST2 berjalan di OBS.","Use one audio path. Stop XandMe audio while using the native OBS chain. The VST2 editor runs in OBS."),
+                uiText("Mengerti","Got it"),p.getComponent());
         });
     }
     void openObs(){
         const auto scenes=File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("obs-studio/basic/scenes");
-        chooser=std::make_unique<FileChooser>("Pilih koleksi adegan OBS",scenes,"*.json");
+        chooser=std::make_unique<FileChooser>(uiText("Pilih koleksi adegan OBS","Select OBS scene collection"),scenes,"*.json");
         chooser->launchAsync(FileBrowserComponent::openMode|FileBrowserComponent::canSelectFiles,[p=self()](const FileChooser& fc){
             File file=fc.getResult();if(!p||file==File{})return;
             ObsPreset result;
             if(!file.hasFileExtension("json")||!file.existsAsFile()||file.getSize()>8*1024*1024||!result.parse(file.loadFileAsString())){
-                p->say("Koleksi OBS tidak valid atau mic aktif tidak punya filter. Maksimal 8 MiB.",true);return;
+                p->say(uiText("Koleksi OBS tidak valid atau mic aktif tidak punya filter. Maksimal 8 MiB.","Invalid OBS collection or no active mic filters. Limit 8 MiB."),true);return;
             }
             if(result.effects.isEmpty()){
-                AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Filter OBS",result.details(false),"Tutup",p.getComponent());return;
+                AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Filter OBS","OBS filters"),result.details(false),uiText("Tutup","Close"),p.getComponent());return;
             }
-            AlertWindow::showOkCancelBox(MessageBoxIconType::InfoIcon,"Filter mic dari OBS",result.details(),
-                "Terapkan","Batal",p.getComponent(),ModalCallbackFunction::create([p,next=result.cfg](int answer){
+            AlertWindow::showOkCancelBox(MessageBoxIconType::InfoIcon,uiText("Filter mic dari OBS","OBS microphone filters"),result.details(),
+                uiText("Terapkan","Apply"),uiText("Batal","Cancel"),p.getComponent(),ModalCallbackFunction::create([p,next=result.cfg](int answer){
                     if(!p||answer!=1)return;
                     p->audio.stop();p->storePlugins();p->remember();
                     for(auto& slot:p->audio.rack.slots)slot.reset();
-                    p->session.saved={};p->cfg=next;p->refresh();p->adjust();p->reopen();
-                    if(!p->wantsAudio||p->audio.io)p->say("Filter OBS diterapkan. Periksa suara dengan tes A/B.");
+                    p->session.saved={};p->session.labels={};p->cfg=next;p->refresh();p->adjust();p->reopen();
+                    if(!p->wantsAudio||p->audio.io)p->say(uiText("Filter OBS diterapkan. Periksa suara dengan tes A/B.","OBS settings applied. Check the A/B comparison."));
                 }));
         });
     }
     void filePreset(bool save) {
-        chooser=std::make_unique<FileChooser>(save?"Ekspor preset":"Impor preset",
+        chooser=std::make_unique<FileChooser>(save?uiText("Ekspor preset","Export preset"):uiText("Impor preset","Import preset"),
             File::getSpecialLocation(File::userDocumentsDirectory).getChildFile(save?"Suara.xmeq":""),"*.xmeq");
         int flags=FileBrowserComponent::canSelectFiles|(save?FileBrowserComponent::saveMode|FileBrowserComponent::warnAboutOverwriting:FileBrowserComponent::openMode);
         chooser->launchAsync(flags,[p=self(),save](const FileChooser& fc){
@@ -403,47 +427,47 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(save){
                 if(!f.hasFileExtension("xmeq")){
                     f=f.withFileExtension("xmeq");
-                    if(f.exists()){p->say("Nama preset sudah dipakai. Pilih nama lain.",true);return;}
+                    if(f.exists()){p->say(uiText("Nama preset sudah dipakai. Pilih nama lain.","Preset name in use. Choose another name."),true);return;}
                 }
                 bool active=p->hasVst();
                 if(active){p->audio.stop();p->storePlugins();p->reopen();}
-                if(p->session.save(f,false))p->say("Preset tersimpan | "+f.getFileName());
-                else p->say("Gagal menyimpan. Pilih folder dokumen pribadi.",true);
+                if(p->session.save(f,false))p->say(uiText("Preset tersimpan | ","Preset saved | ")+f.getFileName());
+                else p->say(uiText("Gagal menyimpan. Pilih folder dokumen pribadi.","Could not save. Choose your Documents folder."),true);
             }else{
                 Session next=p->session;
-                if(!next.load(f,false)){p->say("Format preset tidak valid. Pilih file .xmeq lain.",true);return;}
+                if(!next.load(f,false)){p->say(uiText("Format preset tidak valid. Pilih file .xmeq lain.","Invalid preset. Select another .xmeq file."),true);return;}
                 p->audio.stop();p->storePlugins();p->remember();
                 for(auto& slot:p->audio.rack.slots)slot.reset();
                 p->session=std::move(next);p->refresh();p->adjust();p->reopen();
-                p->say(p->hasVst()?"Preset dibuka. Pilih ulang VST3 tepercaya untuk memulihkan setelannya.":"Preset dibuka | "+f.getFileName());
+                p->say(p->hasVst()?uiText("Preset dibuka. Pilih ulang VST3 tepercaya untuk memulihkan setelannya.","Preset opened. Reselect trusted VST3 files to restore settings."):uiText("Preset dibuka | ","Preset opened | ")+f.getFileName());
             }
         });
     }
     bool hasVst()const{for(int i=Builtins;i<Max;++i)if(cfg.index(i)>=0)return true;return false;}
     void pluginMenu(){
         PopupMenu m;
-        if(scanning)m.addItem(3,"Batalkan pemindaian");
+        if(scanning)m.addItem(3,uiText("Batalkan pemindaian","Cancel scan"));
         else{
-            m.addSectionHeader("Hanya pilih VST3 tepercaya");
-            m.addItem(1,"Pilih berkas .vst3...");m.addItem(2,"Pindai folder atau bundel...");
+            m.addSectionHeader(uiText("Hanya pilih VST3 tepercaya","Choose trusted VST3 effects only"));
+            m.addItem(1,uiText("Pilih berkas .vst3...","Select .vst3 file..."));m.addItem(2,uiText("Pindai folder atau bundel...","Scan folder or bundle..."));
             for(int i=0;i<int(scan.found.size());++i)m.addItem(i+10,scan.found[i].name+" | "+scan.found[i].manufacturerName);
         }
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&vst),[p=self()](int id){
             if(!p||!id)return;
-            if(id==3){p->scan.cancel();p->scanning=false;p->say("Pemindaian dibatalkan");}
+            if(id==3){p->scan.cancel();p->scanning=false;p->say(uiText("Pemindaian dibatalkan","Scan cancelled"));}
             else if(id<=2)p->choosePlugin(id==2,-1);
             else if(id-10<int(p->scan.found.size()))p->activate(p->scan.found[id-10]);
         });
     }
     void choosePlugin(bool dir,int restore){
         if(scanning)return;
-        chooser=std::make_unique<FileChooser>("Pilih VST3 tepercaya. Plugin berjalan dengan akses akunmu.",
+        chooser=std::make_unique<FileChooser>(uiText("Pilih VST3 tepercaya. Plugin berjalan dengan akses akunmu.","Only load trusted plugins. They run with your account privileges."),
             File::getSpecialLocation(File::globalApplicationsDirectory).getChildFile("Common Files/VST3"),dir?"*":"*.vst3");
         chooser->launchAsync(FileBrowserComponent::openMode|(dir?FileBrowserComponent::canSelectDirectories:FileBrowserComponent::canSelectFiles),
             [p=self(),restore](const FileChooser& fc){
                 if(!p||fc.getResult()==File{})return;
                 p->restoreSlot=restore;
-                p->scan.start(fc.getResult());p->scanning=true;p->say("Memindai VST3 di proses terpisah...");
+                p->scan.start(fc.getResult());p->scanning=true;p->say(uiText("Memindai VST3 di proses terpisah...","Scanning VST3 in a separate process..."));
             });
     }
     void activate(const PluginDescription& d) {
@@ -451,9 +475,9 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(target<0) for(int id=Builtins;id<Max;++id)
             if(!audio.rack.slots[id-Builtins].fx&&session.saved[id-Builtins].uid==d.createIdentifierString()){target=id;break;}
         if(target<0)for(int id=Builtins;id<Max;++id)if(cfg.index(id)<0){target=id;break;}
-        if(target<0){say("Maksimal enam efek VST3. Hapus salah satu dulu.",true);return;}
+        if(target<0){say(uiText("Maksimal enam efek VST3. Hapus salah satu dulu.","Six VST3 effects maximum. Remove one first."),true);return;}
         int i=target-Builtins;auto& s=session.saved[i];auto& slot=audio.rack.slots[i];
-        if(s.uid.isNotEmpty()&&s.uid!=d.createIdentifierString()){say("ID plugin tidak cocok dengan preset.",true);return;}
+        if(s.uid.isNotEmpty()&&s.uid!=d.createIdentifierString()){say(uiText("ID plugin tidak cocok dengan preset.","Plugin ID does not match the preset."),true);return;}
         audio.stop();
         auto error=slot.load(audio.rack.formats,d);
         if(error.isNotEmpty()){reopen();say(error,true);return;}
@@ -461,45 +485,58 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(s.uid.isNotEmpty()&&s.state.getSize()>0)slot.fx->setStateInformation(s.state.getData(),int(s.state.getSize()));
         s.uid=d.createIdentifierString();s.name=d.name;
         if(cfg.index(target)<0){cfg.order[cfg.count++]=target;cfg.enabled[target]=true;}
-        refresh();adjust();reopen();filters.setViewPositionProportionately(0,1);say(d.name+" dimuat");
+        refresh();adjust();reopen();filters.setViewPositionProportionately(0,1);say(d.name+uiText(" dimuat"," loaded"));
     }
     void settings(){
-        PopupMenu m,rat,attack,rel;
-        m.addItem(8,"Ikuti tema Windows",true,session.followSystem);
+        PopupMenu m,rat,attack,rel,language;
+        language.addItem(14,"Bahasa Indonesia",true,!session.english);language.addItem(15,"English",true,session.english);
+        m.addSubMenu("Bahasa / Language",language);
+        m.addItem(8,uiText("Ikuti tema Windows","Follow Windows theme"),true,session.followSystem);
         PopupMenu speed;
-        speed.addItem(9,"Premium",true,session.motion==0);speed.addItem(10,"Seimbang",true,session.motion==1);speed.addItem(11,"Hemat",true,session.motion==2);
-        m.addSubMenu("Animasi dan meter",speed);
-        m.addItem(12,"Ulangi   Ctrl+Y",!redoStack.empty());
-        m.addItem(13,"Cari filter   Ctrl+K");
-        m.addItem(6,"Kucing di meter suara",true,session.pet);
-        m.addItem(7,"Bunyi klik saat monitor aktif",true,session.clicks);
-        m.addSectionHeader("Kompresor");
+        speed.addItem(9,"Premium",true,session.motion==0);speed.addItem(10,uiText("Seimbang","Balanced"),true,session.motion==1);speed.addItem(11,uiText("Hemat","Performance"),true,session.motion==2);
+        m.addSubMenu(uiText("Animasi dan meter","Motion and meters"),speed);
+        m.addItem(12,uiText("Ulangi   Ctrl+Y","Redo   Ctrl+Y"),!redoStack.empty());
+        m.addItem(13,String(uiText("Cari filter   Ctrl+","Find filter   Ctrl+"))+String::charToString(juce_wchar(session.findKey)));
+        PopupMenu shortcuts,monitorKeys,findKeys;
+        for(int i:{'M','L','J'})monitorKeys.addItem(8000+i,"Ctrl+"+String::charToString(juce_wchar(i)),true,i==session.monitorKey);
+        for(int i:{'K','F','G'})findKeys.addItem(8100+i,"Ctrl+"+String::charToString(juce_wchar(i)),true,i==session.findKey);
+        shortcuts.addSubMenu(uiText("Dengar","Listen"),monitorKeys);shortcuts.addSubMenu(uiText("Cari filter","Find filter"),findKeys);
+        m.addSubMenu(uiText("Pintasan","Shortcuts"),shortcuts);
+        m.addItem(6,uiText("Kucing di meter suara","Meter cat"),true,session.pet);
+        m.addItem(7,uiText("Bunyi klik saat monitor aktif","Click sound while monitoring"),true,session.clicks);
+        m.addSectionHeader(uiText("Kompresor","Compressor"));
         for(int i:{1,2,3,4,6,8,12})rat.addItem(100+i,String(i)+" : 1",true,cfg.ratio==i);
         for(int i:{1,3,5,10,20,50,100})attack.addItem(200+i,String(i)+" ms",true,cfg.attack==i);
         for(int i:{20,50,80,130,200,350,500,1000})rel.addItem(500+i,String(i)+" ms",true,cfg.release==i);
-        m.addSubMenu("Rasio",rat);m.addSubMenu("Waktu serang",attack);m.addSubMenu("Waktu lepas",rel);
+        m.addSubMenu(uiText("Rasio","Ratio"),rat);m.addSubMenu(uiText("Waktu serang","Attack"),attack);m.addSubMenu(uiText("Waktu lepas","Release"),rel);
         auto options=[&](String label,int baseValue,std::initializer_list<int> values,float current,String unit){
             PopupMenu entries;
             for(int value:values)entries.addItem(baseValue+value,String(value)+unit,true,current==value);
             m.addSubMenu(label,entries);
         };
-        m.addSectionHeader("Filter suara");
-        options("Gate | Tahan",2000,{0,40,80,120,180,250,350,500},cfg.gateHold," ms");
-        options("Gate | Waktu lepas",3000,{10,50,80,110,150,250,400,800},cfg.gateRelease," ms");
-        options("Limiter | Waktu lepas",4000,{5,20,40,60,70,100,200,500},cfg.limitRelease," ms");
-        options("Expander | Rasio",5000,{1,2,3,4,6,8},cfg.expandRatio," : 1");
-        options("Echo | Jeda",6000,{40,80,120,145,180,220,280,350},cfg.echoDelay," ms");
-        options("Echo | Pengulangan",7000,{0,10,20,30,40,50,65},cfg.echoFeedback," %");
-        m.addSeparator();m.addItem(1,"Jalankan saat masuk Windows",true,autostart());
-        m.addItem(2,"Segarkan perangkat");m.addItem(3,"Statistik audio");m.addItem(4,"Simpan ke tray");m.addItem(5,"Keluar");
+        m.addSectionHeader(uiText("Filter suara","Audio filters"));
+        options(uiText("Gate | Tahan","Gate | Hold"),2000,{0,40,80,120,180,250,350,500},cfg.gateHold," ms");
+        options(uiText("Gate | Waktu lepas","Gate | Release"),3000,{10,50,80,110,150,250,400,800},cfg.gateRelease," ms");
+        options(uiText("Limiter | Waktu lepas","Limiter | Release"),4000,{5,20,40,60,70,100,200,500},cfg.limitRelease," ms");
+        options(uiText("Expander | Rasio","Expander | Ratio"),5000,{1,2,3,4,6,8},cfg.expandRatio," : 1");
+        options(uiText("Echo | Jeda","Echo | Delay"),6000,{40,80,120,145,180,220,280,350},cfg.echoDelay," ms");
+        options(uiText("Echo | Pengulangan","Echo | Feedback"),7000,{0,10,20,30,40,50,65},cfg.echoFeedback," %");
+        m.addSeparator();m.addItem(1,uiText("Jalankan saat masuk Windows","Start at Windows sign-in"),true,autostart());
+        m.addItem(2,uiText("Segarkan perangkat","Refresh devices"));m.addItem(3,uiText("Statistik audio","Audio diagnostics"));m.addItem(4,uiText("Simpan ke tray","Hide to tray"));m.addItem(5,uiText("Keluar","Exit"));
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&more),[p=self()](int v){
             if(!p||!v)return;
-            if(v==1){if(!setAutostart(!autostart()))p->say("Windows menolak pengaturan startup",true);}
+            if(v==1){if(!setAutostart(!autostart()))p->say(uiText("Windows menolak pengaturan startup","Windows rejected the startup change"),true);}
             else if(v==2){p->devices();p->reopen();}
+            else if(v>=8100)p->session.findKey=v-8100;
+            else if(v>=8000)p->session.monitorKey=v-8000;
             else if(v==8){p->session.followSystem=!p->session.followSystem;if(p->session.followSystem)p->setTheme(!Desktop::getInstance().isDarkModeActive());}
-            else if(v>=9&&v<=11)p->session.motion=v-9;
+            else if(v>=9&&v<=11){p->session.motion=v-9;p->motionChanged();p->entrance();}
             else if(v==12)p->undoLast(true);
             else if(v==13)p->findFilter();
+            else if(v==14||v==15){
+                p->session.english=v==15;
+                p->say(p->session.english?"Close and reopen XandMe to apply English.":"Tutup dan buka XandMe untuk memakai bahasa Indonesia.");
+            }
             else if(v==6){p->meters.pet=p->session.pet=!p->session.pet;p->meters.repaint();}
             else if(v==7)p->session.clicks=!p->session.clicks;
             else if(v==3)p->stats();
@@ -522,23 +559,23 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     double cpu0=processCPU(),wall0=Time::getMillisecondCounterHiRes();
     double cpu()const {return (processCPU()-cpu0)*100000.0/(std::max(1.,Time::getMillisecondCounterHiRes()-wall0)*std::max(1,SystemStats::getNumCpus()));}
     void stats(){
-        String text="CPU proses sejak dibuka   "+String(cpu(),2)+" %\nRAM saat ini   "+String(memoryMB(),1)+" MB\n";
+        String text=uiText("CPU proses sejak dibuka   ","Process CPU since launch   ")+String(cpu(),2)+uiText(" %\nRAM saat ini   "," %\nCurrent RAM   ")+String(memoryMB(),1)+" MB\n";
         if(auto* d=audio.io.get()){
             int xruns=d->getXRunCount();
-            text+="Blok   "+String(audio.blocks.load())+"\nBlok >= 10 ms   "+String(audio.late.load())+
-                "\nXRun masukan   "+(xruns<0?String("N/A"):String(xruns))+
-                "\nPerangkat   "+String(int(d->getCurrentSampleRate()))+" Hz\nBuffer   "+String(d->getCurrentBufferSizeSamples())+" sampel\nLatensi input / output dari driver   "+
+            text+=uiText("Blok   ","Blocks   ")+String(audio.blocks.load())+uiText("\nBlok >= 10 ms   ","\nBlocks >= 10 ms   ")+String(audio.late.load())+
+                uiText("\nXRun masukan   ","\nInput xruns   ")+(xruns<0?String("N/A"):String(xruns))+
+                uiText("\nPerangkat   ","\nDevice   ")+String(int(d->getCurrentSampleRate()))+" Hz\nBuffer   "+String(d->getCurrentBufferSizeSamples())+uiText(" sampel\nLatensi input / output dari driver   "," samples\nDriver input / output latency   ")+
                 String(d->getInputLatencyInSamples()*1000./d->getCurrentSampleRate(),1)+" / "+String(d->getOutputLatencyInSamples()*1000./d->getCurrentSampleRate(),1)+" ms";
-        }else text+="Audio tidak aktif.";
-        text+="\n\nAngka driver belum mencakup DSP, plugin, atau VB-CABLE.\nCtrl+Alt+B   "+String(keyOK?"Terdaftar":"Tidak tersedia");
-        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Statistik audio",text,"Tutup",this);
+        }else text+=uiText("Audio tidak aktif.","Audio inactive.");
+        text+=uiText("\n\nAngka driver belum mencakup DSP, plugin, atau VB-CABLE.\nCtrl+Alt+B   ","\n\nDriver values exclude DSP, plugins and VB-CABLE.\nCtrl+Alt+B   ")+String(keyOK?uiText("Terdaftar","Registered"):uiText("Tidak tersedia","Unavailable"));
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Statistik audio","Audio diagnostics"),text,uiText("Tutup","Close"),this);
     }
     void timerCallback() override {
         if(stopping()){if(exit)exit();return;}
         if(scanning&&scan.tick()){
             scanning=false;
-            if(scan.found.empty())say("Tidak ada efek VST3 yang dapat digunakan. Periksa file dan arsitektur x64.",true);
-            else {say(String((int)scan.found.size())+" efek ditemukan | "+String(scan.failed)+" gagal");pluginMenu();}
+            if(scan.found.empty())say(uiText("Tidak ada efek VST3 yang dapat digunakan. Periksa file dan arsitektur x64.","No usable VST3 effects. Check the file and x64 architecture."),true);
+            else {say(String((int)scan.found.size())+uiText(" efek ditemukan | "," effects found | ")+String(scan.failed)+uiText(" gagal"," failed"));pluginMenu();}
         }
         if(pending)publish();
         auto now=Time::getMillisecondCounterHiRes();
@@ -562,12 +599,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 auto outs=audio.type->getDeviceNames(false);int n=audio.type->getDefaultDeviceIndex(false);
                 cableDefault=n>=0&&n<outs.size()&&outs[n]==session.cable;
             }
-            if(cableDefault){wantsAudio=false;reopen();say("Audio dihentikan. Ubah output Windows dari kabel ke speaker atau headphone.",true);}
+            if(cableDefault){wantsAudio=false;reopen();say(uiText("Audio dihentikan. Ubah output Windows dari kabel ke speaker atau headphone.","Audio stopped. Switch Windows playback from the cable to speakers or headphones."),true);}
             else if(lost||(wantsAudio&&(!audio.type||!audio.type->getDeviceNames(true).contains(session.mic)||
                 (session.cable.isNotEmpty()&&!audio.type->getDeviceNames(false).contains(session.cable)))))reopen();
             if(audio.listen.error){audio.listen.enabled=false;audio.listen.error=false;left.monitor.setToggleState(false,dontSendNotification);
-                Stream::closeDevice(audio.monitor);audio.listen.error=false;if(audio.clip.state>=Clip::PlayA)audio.clip.state=Clip::Ready;say("Monitor terputus. Pilih ulang headphone.",true);}
-            for(auto& slot:audio.rack.slots)if(slot.failed)say("VST3 gagal diproses. Lepas plugin dari rantai.",true);
+                Stream::closeDevice(audio.monitor);audio.listen.error=false;if(audio.clip.state>=Clip::PlayA)audio.clip.state=Clip::Ready;say(uiText("Monitor terputus. Pilih ulang headphone.","Monitor disconnected. Reselect headphones."),true);}
+            for(auto& slot:audio.rack.slots)if(slot.failed)say(uiText("VST3 gagal diproses. Lepas plugin dari rantai.","VST3 processing failed. Remove the plugin."),true);
         }
         if(!audio.visible.load()||(!preview&&!audio.io))return;
         if(++ticks>=4){activity();ticks=0;}
@@ -576,7 +613,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         bool redraw=peakIn!=meters.in||peakOut!=meters.out;
         meters.in=peakIn;meters.out=peakOut;
         if(meterTick++%10==0){
-            auto line=audio.io?String("DSP 48 kHz   CPU ")+String(cpu(),1)+"%    "+String(int(memoryMB()))+" MB":"Audio tidak aktif";
+            auto line=audio.io?String("DSP 48 kHz   CPU ")+String(cpu(),1)+"%    "+String(int(memoryMB()))+" MB":uiText("Audio tidak aktif","Audio inactive");
             redraw|=meters.info!=line;meters.info=line;
         }
         if(redraw)meters.repaint();
@@ -588,16 +625,16 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         g.setColour(line.withAlpha(.23f));g.drawVerticalLine(split()-1,0,float(meters.getY()));
         g.setColour(ink);g.drawImageWithin(mark,12,5,88,44,RectanglePlacement::centred,true);
         title(g,{106,9,split()-110,34},"Equalizer",19,true);
-        title(g,{split()+16,9,undo.getX()-split()-18,34},"EQ parametrik",20,true);
+        title(g,{split()+16,9,undo.getX()-split()-18,34},uiText("EQ parametrik","Parametric EQ"),20,true);
         if(undo.getX()-split()>322){
             const bool active=audio.io&&audio.io->isPlaying();
             auto state=Rectangle<int>(split()+174,14,124,25);
             g.setColour(ink.withAlpha(.085f));g.fillRoundedRectangle(state.toFloat(),12.5f);
             g.setColour(active?ink:muted);g.fillEllipse(float(state.getX()+11),23.f,7.f,7.f);
-            title(g,state.withTrimmedLeft(25),active?(session.cable.isEmpty()?"Tes lokal":"Kabel aktif"):"Mic mati",14,true,active?ink:muted);
+            title(g,state.withTrimmedLeft(25),active?(session.cable.isEmpty()?uiText("Tes lokal","Local test"):uiText("Kabel aktif","Cable active")):uiText("Mic mati","Mic off"),14,true,active?ink:muted);
         }
-        title(g,{split()+16,add.getY()-1,164,32},"Rantai filter",18,true);
-        if(obs.getX()-split()>280)title(g,{split()+146,add.getY()-1,110,32},String(cfg.count)+" filter",14,false,muted);
+        title(g,{split()+16,add.getY()-1,164,32},uiText("Rantai filter","Filter chain"),18,true);
+        if(obs.getX()-split()>280)title(g,{split()+146,add.getY()-1,110,32},String(cfg.count)+uiText(" filter"," filters"),14,false,muted);
     }
     void resized() override {
         int w=getWidth(),h=getHeight(),x=split()+16,r=w-16,width=r-x;

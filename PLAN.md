@@ -53,4 +53,5 @@ Pada 1366×768 skala 150% sebuah kontrol monitor melewati batas gulir panel kiri
 - [x] Implement monitor source selection, endpoint safety, diagnostic Stop, natural presets, manual notch, opto-style compressor, upward dynamics and independent DSP pitch. No Rust or AI runtime.
 - [x] Add command search, redo, system appearance, three meter speeds, Lucide graphics, context actions.
 - [ ] Verify Windows build, automated routing, regression, UI and VST3 fixtures. Run full 30 min Realtek and cable/earphone tests before release.
-- [ ] Remaining: bilingual coverage, editable shortcuts, duplicate filter instances, advanced motion, real ReaPlugs UI via OBS, hardware hotplug, install/cleanup and private release.
+- [x] Add ID/EN on restart, rename, configurable search and monitoring accelerators, smooth wheel and spotlight, UI regression checks.
+- [ ] Remaining: verify translation coverage, duplicate filter instances, advanced motion, real ReaPlugs UI via OBS, hardware hotplug, install/cleanup and private release.

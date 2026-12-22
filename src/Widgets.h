@@ -104,8 +104,8 @@ struct Theme final : LookAndFeel_V4 {
             glyphs.paint(g,id=="up"?0:id=="down"?1:2,b.getWidth()*.5f,b.getHeight()*.5f+(down?1:0),b.isEnabled()?(hover?1.f:.76f):.25f);
             return;
         }
-        if(b.getButtonText()=="Pengaturan"||b.getButtonText()=="Urungkan"||b.getButtonText()=="+ Filter"){
-            int i=b.getButtonText()=="Pengaturan"?3:b.getButtonText()=="Urungkan"?4:5;
+        if(b.getButtonText()==uiText("Pengaturan","Settings")||b.getButtonText()==uiText("Urungkan","Undo")||b.getButtonText()=="+ Filter"){
+            int i=b.getButtonText()==uiText("Pengaturan","Settings")?3:b.getButtonText()==uiText("Urungkan","Undo")?4:5;
             glyphs.paint(g,i,13,b.getHeight()*.5f,b.isEnabled()?.9f:.34f);
             g.setColour(colour::ink.withAlpha(b.isEnabled()?.96f:.4f));g.setFont(font(13,true));
             g.drawFittedText(i==5?String("Filter"):b.getButtonText(),25,0,b.getWidth()-28,b.getHeight(),Justification::centred,1);
@@ -114,7 +114,7 @@ struct Theme final : LookAndFeel_V4 {
         if(id=="transport"){
             float x=19.f,y=b.getHeight()*.5f;
             g.setColour(colour::base);
-            if(b.getButtonText().startsWith("Mulai")){
+            if(b.getButtonText().startsWith(uiText("Mulai","Start"))){
                 Path play;play.addTriangle(x-3,y-6,x+6,y,x-3,y+6);g.fillPath(play);
             }else g.fillRoundedRectangle(x-4,y-4,9,9,2);
             g.setFont(font(15,true));
@@ -184,8 +184,8 @@ struct Graph final : Component {
     float dragGain=0,reveal=1;
     std::function<void()> selected,begin,change;
     explicit Graph(Config& c):config(c){
-        setOpaque(true);setTitle("Respons EQ dan spektrum mikrofon"); setMouseCursor(MouseCursor::CrosshairCursor);
-        setDescription("Pilih band, lalu atur frekuensi, penguatan, dan Q dengan kontrol di bawah.");
+        setOpaque(true);setTitle(uiText("Respons EQ dan spektrum mikrofon","EQ response and mic spectrum")); setMouseCursor(MouseCursor::CrosshairCursor);
+        setDescription(uiText("Pilih band, lalu atur frekuensi, penguatan, dan Q dengan kontrol di bawah.","Choose a band and adjust frequency, gain and Q below."));
     }
     Rectangle<float> area() const {return getLocalBounds().toFloat().reduced(0,2).withTrimmedLeft(38).withTrimmedRight(18).withTrimmedTop(10).withTrimmedBottom(22);}
     float xFor(float hz) const {return area().getX()+std::log10(hz/20.f)*area().getWidth()/3;}
@@ -334,10 +334,10 @@ struct Meters final : Component {
                 g.fillRoundedRectangle(x+i*len/60.f,32.f,len/60.f-1.f,8.f,1.f);
             }
         };
-        bar(offset,span-offset,in,"Masuk");
-        bar(mid+112,span-18,out,"Keluar");
+        bar(offset,span-offset,in,uiText("Masuk","Input"));
+        bar(mid+112,span-18,out,uiText("Keluar","Output"));
         title(g,{mid+112,41,span-18,17},info,12,false,muted,Justification::centredRight);
-        title(g,{offset,41,span-offset,17},"XandMe Equalizer   /   0.3.1",12,false,muted);
+        title(g,{offset,41,span-offset,17},"XandMe Equalizer   /   0.4.0",12,false,muted);
     }
 };
 }

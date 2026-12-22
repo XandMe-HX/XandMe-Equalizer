@@ -16,6 +16,7 @@ Copy-Item -LiteralPath build/Release/core_tests.exe -Destination dist/
 Invoke-BuildStep cmake @('--build','build','--config','Release','--target','XandMe','--parallel','3')
 $app=(Resolve-Path -LiteralPath 'build/XandMe_artefacts/Release/XandMe Equalizer.exe').Path
 Copy-Item -LiteralPath $app -Destination dist/
+Copy-Item -LiteralPath LICENSE-Lucide.txt -Destination dist/
 Copy-Item -LiteralPath obs/XandMe-OBS.lua -Destination dist/
 } else {
     $app=(Resolve-Path -LiteralPath 'dist/XandMe Equalizer.exe').Path

@@ -13,7 +13,7 @@ public:
         panel->hide=[this]{conceal();};
         panel->exit=[]{JUCEApplication::quit();};
         panel->keyOK=registerKey([this]{panel->toggle();});
-        if(!panel->keyOK)panel->say("Ctrl+Alt+B sedang dipakai aplikasi lain. Gunakan tombol Bypass.",true);
+        if(!panel->keyOK)panel->say(uiText("Ctrl+Alt+B sedang dipakai aplikasi lain. Gunakan tombol Bypass.","Ctrl+Alt+B in use. Use the Bypass button."),true);
     }
     void conceal(){panel->audio.visible=false;setVisible(false);}
     void restore(){setMinimised(false);panel->audio.visible=true;setVisible(true);toFront(true);panel->activity();}
@@ -28,10 +28,10 @@ public:
 };
 struct Tray final : SystemTrayIconComponent {
     Window& window;
-    explicit Tray(Window& w):window(w){setIconImage(trayLogo(),{});setIconTooltip("XandMe Equalizer | Klik untuk buka");}
+    explicit Tray(Window& w):window(w){setIconImage(trayLogo(),{});setIconTooltip(uiText("XandMe Equalizer | Klik untuk buka","XandMe Equalizer | Click to open"));}
     void mouseUp(const MouseEvent& e)override{
         if(!e.mods.isPopupMenu()){window.restore();return;}
-        PopupMenu m;m.addItem(1,"Buka XandMe");m.addItem(2,"Bypass",true,window.panel->cfg.bypass);m.addItem(3,"Keluar");
+        PopupMenu m;m.addItem(1,uiText("Buka XandMe","Open XandMe"));m.addItem(2,"Bypass",true,window.panel->cfg.bypass);m.addItem(3,uiText("Keluar","Exit"));
         m.showMenuAsync(PopupMenu::Options(),[p=Component::SafePointer<Window>(&window)](int action){
             if(!p)return;
             if(action==1)p->restore();
@@ -70,6 +70,7 @@ public:
             setApplicationReturnValue(visualCheck(File(args[1].unquoted())));quit();return;
         }
         if(!firstProcess()){quit();return;}
+        {Session preferences;if(preferences.load(Session::settings(),true))englishUI=preferences.english;}
         window=std::make_unique<Window>();tray=std::make_unique<Tray>(*window);
         if(args.contains("--tray"))window->conceal();
         else{

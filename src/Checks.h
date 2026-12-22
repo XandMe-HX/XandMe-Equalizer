@@ -11,6 +11,19 @@ inline int visualCheck(File path) {
        ||microphoneName("Desktop Audio")||microphoneName("Microphone Loopback")||microphoneName("Speakers"))return 63;
     if(!obsChecks())return 64;
     if(!path.createDirectory().wasOk())return 32;
+    {
+        englishUI=true;
+        auto english=std::make_unique<Panel>(true);
+        english->setSize(910,432);
+        if(english->left.monitor.getButtonText()!="Listen"||english->more.getButtonText()!="Settings"||
+            english->list.rows[Comp].on.getButtonText()!="Compressor"||english->left.presets.getItemText(8)!="Singing")return 77;
+        english->setRawMonitor(true);
+        if(english->left.source.getButtonText()!="Raw")return 78;
+        english->session.motion=2;english->motionChanged();
+        if(english->sidebar.animate||english->filters.animate)return 79;
+        if(!english->createComponentSnapshot(english->getLocalBounds()).isValid())return 80;
+        englishUI=false;
+    }
     auto p=std::make_unique<Panel>(true);
     auto& ui=*p;
     for(bool light:{true,false})for(int w:{1366,1920})for(int percent:{100,125,150}){
@@ -115,7 +128,7 @@ inline int visualCheck(File path) {
     a.cfg.bypass=false;a.cfg.enabled.fill(true);
     // RNNoise suppresses stationary broadband noise. Excite it with gliding voiced harmonics.
     // Measure the fully wet chain and its aligned parallel path independently, after warm-up.
-    String results="12 snapshots, chart invalidation, both themes, alpha mask, OBS filters, route rejection, session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
+    String results="English controls and performance mode, raw/filtered routing, redo, 12 snapshots, chart invalidation, both themes, alpha mask, OBS filters, route rejection, session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
     results+="44.1 kHz, 448 frames: bypass adapter round trip ms="+String(bridgeMs,3)+" blocks="+String(int(a.blocks.load()))+"\n";
     bool ok=true;
     for(float mix:{100.f,50.f}){

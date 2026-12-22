@@ -137,16 +137,16 @@ struct Stream final : AudioIODeviceCallback {
     }
     String start(const Config& c) {
         stop();cfg=c;
-        if(!type||mic.isEmpty())return "Pilih mikrofon aktif";
-        if(!microphoneName(mic))return "Pilih mikrofon fisik agar tidak terjadi umpan balik";
-        if(cable.isNotEmpty()&&!cableName(cable))return "Pilih CABLE Input";
+        if(!type||mic.isEmpty())return uiText("Pilih mikrofon aktif","Select an active microphone");
+        if(!microphoneName(mic))return uiText("Pilih mikrofon fisik agar tidak terjadi umpan balik","Select a physical mic to prevent feedback");
+        if(cable.isNotEmpty()&&!cableName(cable))return uiText("Pilih CABLE Input","Select CABLE Input");
         if(cable.isNotEmpty()){
             auto outputs=type->getDeviceNames(false);int normal=type->getDefaultDeviceIndex(false);
             if(normal>=0&&normal<outputs.size()&&outputs[normal]==cable)
-                return "Kabel juga menerima audio Windows. Pilih speaker sebagai output Windows.";
+                return uiText("Kabel juga menerima audio Windows. Pilih speaker sebagai output Windows.","The cable also receives Windows audio. Choose speakers for Windows playback.");
         }
         io.reset(type->createDevice(cable,mic));
-        if(!io)return "Perangkat terputus. Menunggu sambungan";
+        if(!io)return uiText("Perangkat terputus. Menunggu sambungan","Device disconnected. Waiting for reconnection");
         BigInteger chan,outputs;chan.setBit(0);
         if(cable.isNotEmpty()){outputs.setBit(0);outputs.setBit(1);}
         // Shared-mode callbacks follow the system mix period. Avoid asking for
@@ -157,7 +157,7 @@ struct Stream final : AudioIODeviceCallback {
             error=io->open(chan,outputs,rate,N);
         }
         if(error.isNotEmpty()||(io->getCurrentSampleRate()!=44100.&&io->getCurrentSampleRate()!=rate)){
-            stop();return "WASAPI gagal. Cek izin mikrofon dan format 48 kHz. "+error;
+            stop();return uiText("WASAPI gagal. Cek izin mikrofon dan format 48 kHz. ","WASAPI failed. Check mic permissions and 48 kHz format. ")+error;
         }
         period=int(io->getCurrentSampleRate()/100);
         // Touch the model's code and weights before the first real-time callback.
@@ -170,21 +170,21 @@ struct Stream final : AudioIODeviceCallback {
         }
         dsp=std::make_unique<Engine>();
         io->start(this);
-        if(!io->isPlaying()){stop();return "Mikrofon gagal dimulai";}
+        if(!io->isPlaying()){stop();return uiText("Mikrofon gagal dimulai","Could not start microphone");}
         return {};
     }
     String openMonitor() {
         if(monitor&&monitor->isPlaying()&&monitor->getName()==headphones)return {};
-        if(!type||headphones.isEmpty()||cableName(headphones)||headphones==cable)return "Pilih headphone untuk mendengar tes";
+        if(!type||headphones.isEmpty()||cableName(headphones)||headphones==cable)return uiText("Pilih headphone untuk mendengar tes","Select headphones to hear the test");
         closeDevice(monitor);
         monitor.reset(type->createDevice(headphones,{}));
-        if(!monitor)return "Perangkat monitor tidak ada";
+        if(!monitor)return uiText("Perangkat monitor tidak ada","Monitor device unavailable");
         BigInteger channels;channels.setBit(0);if(monitor->getOutputChannelNames().size()>1)channels.setBit(1);
         auto err=monitor->open({},channels,0.,N);
         if(err.isNotEmpty()||(monitor->getCurrentSampleRate()!=44100.&&monitor->getCurrentSampleRate()!=rate)){monitor->close();err=monitor->open({},channels,rate,N);}
-        if(err.isNotEmpty()){closeDevice(monitor);return "Cek headphone 48 kHz. "+err;}
+        if(err.isNotEmpty()){closeDevice(monitor);return uiText("Cek headphone 48 kHz. ","Check 48 kHz headphone support. ")+err;}
         listen.error=false;monitor->start(&listen);
-        if(!monitor->isPlaying()){closeDevice(monitor);return "Monitor tidak bisa diputar";}
+        if(!monitor->isPlaying()){closeDevice(monitor);return uiText("Monitor tidak bisa diputar","Cannot start monitor");}
         return {};
     }
     void audioDeviceAboutToStart(AudioIODevice*)override{}

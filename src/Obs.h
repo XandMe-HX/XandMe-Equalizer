@@ -55,7 +55,7 @@ struct ObsPreset {
                 return std::isfinite(value)?value:fallback;
             };
             auto put=[&](Filter id,float v,String label){
-                if(cfg.index(id)>=0){skipped.add(label+" (duplikat)");return;}
+                if(cfg.index(id)>=0){skipped.add(label+uiText(" (duplikat)"," (duplicate)"));return;}
                 cfg.order[cfg.count++]=id;cfg.enabled[id]=true;
                 cfg.value[id]=std::clamp(v,ranges[id].lo,ranges[id].hi);effects.add(label);
             };
@@ -72,8 +72,8 @@ struct ObsPreset {
             else if(kind.startsWith("noise_suppress_filter")&&settings["method"].toString()!="speex")
                 put(Denoise,100,"RNNoise");
             else if(kind=="compressor_filter"){
-                if(cfg.index(Comp)>=0){skipped.add("Kompresor kedua");continue;}
-                put(Comp,number("threshold",-18),"Kompresor");
+                if(cfg.index(Comp)>=0){skipped.add(uiText("Kompresor kedua","Second compressor"));continue;}
+                put(Comp,number("threshold",-18),uiText("Kompresor","Compressor"));
                 cfg.ratio=std::clamp(number("ratio",10),1.f,12.f);
                 cfg.attack=std::clamp(number("attack_time",6),1.f,100.f);
                 cfg.release=std::clamp(number("release_time",60),20.f,1000.f);
@@ -85,12 +85,12 @@ struct ObsPreset {
         return valid(cfg);
     }
     String details(bool apply=true)const {
-        String s=desktop?"Audio desktop aktif di OBS. Matikan jika hanya ingin mic.\n\n":"";
-        s+="Bisa dipetakan ke XandMe\n"+(effects.isEmpty()?String("Tidak ada"):effects.joinIntoString(", "));
-        if(!external.isEmpty())s+="\n\nEditor tetap di OBS\n"+external.joinIntoString("\n");
-        if(!skipped.isEmpty())s+="\n\nDilewati\n"+skipped.joinIntoString(", ");
-        if(!apply)return s.substring(0,740)+"\n\nSetelan XandMe tetap sama.";
-        return s.substring(0,740)+"\n\nGunakan satu rantai saja untuk menghindari efek ganda. Impor mengganti rantai aktif dan bisa diurungkan.";
+        String s=desktop?uiText("Audio desktop aktif di OBS. Matikan jika hanya ingin mic.\n\n","Desktop audio enabled in OBS. Disable it for mic only.\n\n"):"";
+        s+=uiText("Bisa dipetakan ke XandMe\n","Available in XandMe\n")+(effects.isEmpty()?String(uiText("Tidak ada","None")):effects.joinIntoString(", "));
+        if(!external.isEmpty())s+=uiText("\n\nEditor tetap di OBS\n","\n\nEditor stays in OBS\n")+external.joinIntoString("\n");
+        if(!skipped.isEmpty())s+=uiText("\n\nDilewati\n","\n\nSkipped\n")+skipped.joinIntoString(", ");
+        if(!apply)return s.substring(0,740)+uiText("\n\nSetelan XandMe tetap sama.","\n\nXandMe settings unchanged.");
+        return s.substring(0,740)+uiText("\n\nGunakan satu rantai saja untuk menghindari efek ganda. Impor mengganti rantai aktif dan bisa diurungkan.","\n\nUse only one chain. Import replaces active filters and can be undone.");
     }
 };
 inline bool obsChecks(){
