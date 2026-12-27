@@ -108,3 +108,5 @@ Source `ae9066d7c8c60832e41e92b9122756d7f359867e`, [run 52098179973](https://git
 - Local C++ monitor jitter test passed: 180,000 blocks per case at 44.1/48 kHz, +/-2000 ppm; queue 2–4. Diff whitespace check passed.
 - New regression assertions cover worker busy dry fallback, local-only VST3 path, and A/B playback stop/switch mid-block. Windows execution pending; no new installer accepted until CI passes.
 - Existing RNNoise/SpeexDSP and DSP kernel preserved. Plugin-reported latency is diagnostic only, not automatic delay compensation. RVC action loads an installed compatible VST3; no model, GPU runtime or voice-conversion performance verified.
+- OBS Lua 5.4 controller mock passed (native chain, no-overwrite, optional stages, Speex, rollback, invalid mode, render capture rejection); this is a mock, not actual OBS audio.
+- Exact source d8e3fee5fa71a349228bc6ea866650a502857201 [run 52162620778](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52162620778): Windows headless DSP build and CTest passed. Host build and real-time paced synthetic test still in progress at this checkpoint.

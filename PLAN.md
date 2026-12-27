@@ -113,6 +113,7 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Preserve local trusted plugin path separately from portable preset; explicit rescan only.
 - [x] Keep factory preset plugin placement before limiter and reject stale removed restore slots.
 - [x] Enable stopping and switching A/B mid-block, native settings fade, add installed RVC VST3 chooser.
-- [x] Local monitor clock jitter stress, static diff checks.
-- [ ] Windows compile, regression, plugin sandbox fixtures, screenshots, uninstall and paced DSP on 0.8 exact source.
+- [x] Local monitor clock jitter stress, OBS Lua controller mock, static diff checks.
+- [x] Windows headless DSP build and CTest passed, run 52162620778.
+- [ ] Windows host compile, regression, plugin worker fixtures, screenshots, uninstall and paced DSP on 0.8 exact source.
 - [ ] Physical endpoint/OBS/ReaPlugs/RVC and hardware acceptance; no stable release until verified.
