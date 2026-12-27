@@ -120,3 +120,4 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Inspect failed initial 0.8 host artifact: compiled executable, 24 screenshots and clean uninstall snapshots.
 - [x] Reset listener between independent A/B and FIFO tests; protect end-of-clip selection, clear dismissed plugin recall.
 - [ ] Re-run corrected host and inspect exact regression exit codes.
+- [x] Reproduce initial regression in an extracted-code C++ harness (exit 71); corrected code exit 0.
