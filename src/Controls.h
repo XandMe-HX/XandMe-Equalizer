@@ -170,7 +170,7 @@ struct Left final : Component {
         for(int edge:{526,459,420,359,318,259})if(available>=edge)return edge;
         return available;
     }
-    static StringArray factoryNames(){return StringArray{"Discord","Gaming","Streaming",uiText("Rekaman","Recording"),uiText("Suara pelan","Quiet speech"),uiText("Keyboard renyah","Crisp keyboard"),uiText("Redam gema","Reduce echo"),uiText("Echo ringan","Light echo"),uiText("Bernyanyi","Singing"),uiText("Keyboard natural","Natural keyboard"),uiText("Vokal konser","Live vocal"),uiText("Nada tinggi","High pitch"),uiText("Nada rendah","Low pitch"),uiText("Suara dalam","Deep pitch"),uiText("Radio","Radio")};}
+    static StringArray factoryNames(){return StringArray{"Discord","Gaming","Streaming",uiText("Rekaman","Recording"),uiText("Suara pelan","Quiet speech"),uiText("Keyboard renyah","Crisp keyboard"),uiText("Redam gema","Reduce echo"),uiText("Echo ringan","Light echo"),uiText("Bernyanyi","Singing"),uiText("Keyboard natural","Natural keyboard"),uiText("Vokal konser","Live vocal"),uiText("Nada tinggi","High pitch"),uiText("Nada rendah","Low pitch"),uiText("Suara dalam","Deep pitch"),uiText("Radio","Radio"),"Robot","Reverb",uiText("Saturasi","Saturation")};}
     Left() {
         mic.setTitle(uiText("Mikrofon","Microphone"));output.setTitle(uiText("Keluaran virtual","Virtual output"));phones.setTitle(uiText("Headphone monitor","Monitor headphones"));presets.setTitle("Preset");
         mic.setTextWhenNothingSelected(uiText("Pilih mikrofon","Select microphone"));phones.setTextWhenNothingSelected(uiText("Pilih headphone","Select headphones"));

@@ -98,3 +98,5 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Add bounded monitor clock compensation, counters and stress simulation.
 - [ ] Verify Windows build, controlled worker termination, two plugin fixtures, layouts, uninstall and performance.
 - [ ] Inspect paced 0.6 and 0.7 test results. Hardware tests remain deferred.
+- [x] Independent duplicate EQ and dynamics settings, schema 5 with migration from 4, three creative presets, settings navigation icons/fade and official RVC guide.
+- [ ] Test new schema with legacy presets, verify second build and document isolated plugin overhead.

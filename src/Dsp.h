@@ -28,6 +28,14 @@ inline constexpr Range ranges[KindCount]={
     {"Robot","Hz",20,120,1,35},{"Reverb","%",0,35,1,12},{"Saturasi","%",0,50,1,10}
 };
 struct Band { float hz=1000,gain=0,q=1; };
+struct Advanced {
+    std::array<float,9> values{3,5,130,120,110,70,2,145,20};
+    std::array<Band,10> bands{};
+};
+inline constexpr const char* advancedNames[]={"Ratio","Attack (ms)","Release (ms)","Hold (ms)","Gate release (ms)","Limiter release (ms)","Expander ratio","Echo delay (ms)","Echo feedback (%)"};
+inline constexpr const char* advancedNamesId[]={"Rasio","Serang (ms)","Lepas (ms)","Tahan (ms)","Lepas gate (ms)","Lepas limiter (ms)","Rasio expander","Jeda echo (ms)","Umpan balik echo (%)"};
+inline constexpr float advancedLo[]={1,1,20,0,10,5,1,40,0};
+inline constexpr float advancedHi[]={12,100,1000,500,800,500,8,350,65};
 struct Config {
     std::array<Band,10> bands{};
     std::array<float,Max> value{};
@@ -36,6 +44,7 @@ struct Config {
     std::array<int,Builtins-KindCount> duplicateKinds{};
     std::array<unsigned,Builtins-KindCount> generation{};
     std::array<std::array<float,3>,Builtins-KindCount+1> eq3Gain{};
+    std::array<Advanced,Builtins-KindCount> duplicateAdvanced{};
     int count=VoicePitch+1;
     bool bypass=false;
     float ratio=3,attack=5,release=130;
@@ -57,12 +66,24 @@ struct Config {
     }
     int kind(int id) const noexcept {return id<KindCount?id:id<Builtins?duplicateKinds[id-KindCount]:-1;}
     int eq3Slot(int id) const noexcept {return id>=KindCount&&id<Builtins?id-KindCount+1:0;}
+    Advanced advanced(int id) const {
+        if(id>=KindCount&&id<Builtins)return duplicateAdvanced[id-KindCount];
+        return {{ratio,attack,release,gateHold,gateRelease,limitRelease,expandRatio,echoDelay,echoFeedback},bands};
+    }
+    void applyAdvanced(const Advanced& a) {
+        ratio=a.values[0];attack=a.values[1];release=a.values[2];gateHold=a.values[3];gateRelease=a.values[4];
+        limitRelease=a.values[5];expandRatio=a.values[6];echoDelay=a.values[7];echoFeedback=a.values[8];bands=a.bands;
+    }
+    void setAdvanced(int id,const Advanced& a) {
+        if(id>=KindCount&&id<Builtins)duplicateAdvanced[id-KindCount]=a;
+        else applyAdvanced(a);
+    }
     int duplicate(int id) {
         if(id<0||id>=Builtins||index(id)<0||count>=Max)return -1;
         const int k=kind(id);if(k<0||k>=KindCount||k==Denoise||k==Speex)return -1;
         for(int d=KindCount;d<Builtins;++d)if(index(d)<0){
             duplicateKinds[d-KindCount]=k;++generation[d-KindCount];
-            value[d]=value[id];enabled[d]=enabled[id];eq3Gain[eq3Slot(d)]=eq3Gain[eq3Slot(id)];
+            duplicateAdvanced[d-KindCount]=advanced(id);value[d]=value[id];enabled[d]=enabled[id];eq3Gain[eq3Slot(d)]=eq3Gain[eq3Slot(id)];
             const int after=index(id)+1;
             for(int n=count;n>after;--n)order[n]=order[n-1];
             order[after]=d;++count;return d;
@@ -77,7 +98,7 @@ inline Config preset(int p) {
         {-3,-1,1,-1.5f,-1,0,1,2,1.5f,.5f},{0,0,0,0,0,0,0,0,0,0},
         {-3,-2,0,-1,0,1,2,1,0,0},{-4,-2,-1,-1,0,0,1,1.5f,-2,-3},
         {-4,-3,-1,-2,-1,0,1,1,-1,-1},{-3,-2,0,-1,0,0,1,1,0,-1}};
-    p=std::clamp(p,0,14);
+    p=std::clamp(p,0,17);
     for(int i=0;i<10;++i) c.bands[i].gain=curves[p<8?p:3][i];
     // A partial mix preserves consonants even if RNNoise classifies speech as noise.
     c.enabled[Gate]=false;c.value[Denoise]=32;c.value[Gate]=-65;
@@ -113,9 +134,15 @@ inline Config preset(int p) {
             c.bands[1].gain=-12;c.bands[2].gain=-9;c.bands[3].gain=-5;c.bands[6].gain=5;c.bands[8].gain=-9;c.bands[9].gain=-12;
         }
     }
+    if(p>=15){
+        c.enabled[VoicePitch]=false;const int effect=p==15?Robot:p==16?Reverb:Saturate;
+        int at=c.index(Limit);for(int n=c.count;n>at;--n)c.order[n]=c.order[n-1];
+        c.order[at]=effect;++c.count;c.enabled[effect]=true;
+        c.value[effect]=p==15?35.f:p==16?15.f:18.f;
+    }
     return c;
 }
-inline constexpr int presetCount=15;
+inline constexpr int presetCount=18;
 inline bool within(float v,float lo,float hi) { return v>=lo && v<=hi; }
 inline bool valid(const Config& c) {
     if(c.count<0 || c.count>Max || !within(c.attack,1,100)||!within(c.release,20,1000)||!within(c.ratio,1,12)) return false;
@@ -131,6 +158,11 @@ inline bool valid(const Config& c) {
         int k=c.kind(i);
         if(i>=KindCount&& !seen[i])continue;
         if(k<0||k>=KindCount||(i>=KindCount&&(k==Denoise||k==Speex))||!within(c.value[i],ranges[k].lo,ranges[k].hi))return false;
+    }
+    for(int i=KindCount;i<Builtins;++i)if(seen[i]){
+        const auto& a=c.duplicateAdvanced[i-KindCount];
+        for(int j=0;j<9;++j)if(!within(a.values[j],advancedLo[j],advancedHi[j]))return false;
+        for(auto b:a.bands)if(!within(b.hz,20,20000)||!within(b.gain,-15,15)||!within(b.q,.2f,12))return false;
     }
     for(auto gains:c.eq3Gain)for(float v:gains)if(!within(v,-15,15))return false;
     for(auto b:c.bands) if(!within(b.hz,20,20000)||!within(b.gain,-15,15)||!within(b.q,.2f,12)) return false;
@@ -431,7 +463,7 @@ public:
         for(int i=KindCount;i<Builtins;++i){
             const int slot=i-KindCount;auto& one=isolated[slot];int k=c.kind(i);
             if(k!=kinds[slot]||c.generation[slot]!=generations[slot]){extra[slot]->reset();kinds[slot]=k;generations[slot]=c.generation[slot];}
-            one=c;one.count=0;
+            one=c;one.applyAdvanced(c.duplicateAdvanced[slot]);one.count=0;
             if(k>=0&&k<KindCount&&c.active(i)){one.count=1;one.order[0]=k;one.value[k]=c.value[i];one.enabled[k]=true;one.eq3Gain[0]=c.eq3Gain[c.eq3Slot(i)];}
             extra[i-KindCount]->prepare(one);
         }

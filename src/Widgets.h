@@ -29,11 +29,11 @@ inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool f
     g.drawRoundedRectangle(r,radius,focus?1.7f:1.f);
 }
 struct Theme final : LookAndFeel_V4 {
-    Glyphs glyphs;
+    Glyphs glyphs,invertedGlyphs;
     Theme(){setDefaultSansSerifTypefaceName("Segoe UI");apply(false);}
     void apply(bool light){
         using namespace colour;
-        palette(light);glyphs.load(light);
+        palette(light);glyphs.load(light);invertedGlyphs.load(!light);
         setColour(AlertWindow::backgroundColourId,rail);
         setColour(AlertWindow::textColourId,ink);
         setColour(AlertWindow::outlineColourId,line);
@@ -124,6 +124,13 @@ struct Theme final : LookAndFeel_V4 {
     }
     void drawButtonText(Graphics& g,TextButton& b,bool hover,bool down)override{
         auto id=b.getComponentID();
+        if(id.startsWith("pref-tab-")){
+            constexpr int icons[]={3,9,15,6,11,17};
+            int index=id.getTrailingIntValue();
+            if(index>=0&&index<6)(b.getToggleState()?invertedGlyphs:glyphs).paint(g,icons[index],16,b.getHeight()*.5f+(down?1:0));
+            g.setColour(b.getToggleState()?colour::base:colour::ink);g.setFont(font(14,true));
+            g.drawFittedText(b.getButtonText(),31,0,b.getWidth()-36,b.getHeight(),Justification::centredLeft,1);return;
+        }
         if(id=="import"||id=="export"){
             glyphs.paint(g,id=="import"?13:14,13.f,b.getHeight()*.5f+(down?1:0),b.isEnabled()?.9f:.35f);
             g.setColour(colour::ink.withMultipliedAlpha(b.isEnabled()?1.f:.35f));g.setFont(font(13,true));

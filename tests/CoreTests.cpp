@@ -136,6 +136,10 @@ int main(int argc,char** argv) try {
     c=alone(TrimGain);c.value[TrimGain]=3;
     int d=c.duplicate(TrimGain);check(d>=KindCount&&valid(c),"duplicate instance valid");
     c.value[d]=6;check(std::abs(response(c,1000)-9)<.05,"duplicate independent gain values");
+    c=alone(Eq);int eqDup=c.duplicate(Eq);auto dupParams=c.advanced(eqDup);dupParams.bands[5]={1000,8,1};c.setAdvanced(eqDup,dupParams);
+    c.bands[5]={1000,-4,1};check(c.advanced(eqDup).bands[5].gain==8&&valid(c)&&std::abs(response(c,1000)-4)<.08,"duplicate EQ independent band");
+    dupParams.values[0]=99;c.setAdvanced(eqDup,dupParams);check(!valid(c),"invalid duplicate parameter rejected");
+    check(preset(15).active(Robot)&&preset(16).active(Reverb)&&preset(17).active(Saturate),"three creative effect presets");
     // Natural presets must not shut off quiet sustained notes; this is synthetic, not recorded voice.
     for(int p:{4,5,8,9,10})check(response(preset(p),200,.003f,2)>-4,"quiet sustained tone retained");
     c=alone(Eq3);c.eq3Gain[0]={6,0,-5};

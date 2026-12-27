@@ -18,7 +18,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     TextButton undo{uiText("Urungkan","Undo")},bypass{"Bypass"},more{uiText("Pengaturan","Settings")},help{uiText("Panduan","Guide")},add{"+ Filter"},vst{"+ VST3"};
     TextButton start{uiText("Mulai audio","Start audio")},mode{uiText("Tema","Theme")},obs{"OBS Studio"};
     Label status;
-    double animation=-1,lastCheck=0;
+    double animation=-1,settingsFade=-1,lastCheck=0;
     bool statusError=false;
     TooltipWindow tips{this,550};
     std::deque<Session> history,redoStack;
@@ -168,7 +168,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         bool move=session.motion!=2&&motionEnabled();
         filters.animate=sidebar.animate=move;
         for(auto& r:list.rows)r.spotlight=move&&session.motion==0;
-        if(!move){animation=-1;plot.reveal=1;plot.repaint();}
+        if(!move){animation=settingsFade=-1;plot.reveal=1;plot.repaint();if(settingsOverlay)settingsOverlay->setAlpha(1);}
     }
     void entrance(){
         if(!preview&&session.motion!=2&&motionEnabled()){animation=Time::getMillisecondCounterHiRes();plot.reveal=0;startTimer(16);}
@@ -290,7 +290,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     }
     void play(int mode){
         if(!monitorReady())return;
-        int ready=Clip::Ready;audio.clip.state.compare_exchange_strong(ready,mode);
+        int ready=Clip::Ready;if(audio.clip.state.compare_exchange_strong(ready,mode))audio.listen.flush=true;
     }
     void activity(){
         auto state=audio.clip.state.load();
@@ -430,6 +430,46 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             p->remember();p->cfg.eq3Gain[p->cfg.eq3Slot(id)]=values;p->adjust();
         }),true);
     }
+    void editAdvanced(int id){
+        const int kind=cfg.kind(id);
+        std::vector<int> fields;
+        if(kind==Comp)fields={0,1,2};
+        else if(kind==Gate)fields={3,4};
+        else if(kind==Limit)fields={5};
+        else if(kind==Expander)fields={6};
+        else if(kind==RoomEcho)fields={7,8};
+        else if(kind==Eq&&id>=KindCount){
+            PopupMenu bands;auto a=cfg.advanced(id);
+            for(int j=0;j<10;++j)bands.addItem(j+1,String(j+1)+" | "+String(a.bands[j].hz,0)+" Hz");
+            bands.showMenuAsync(PopupMenu::Options(),[p=self(),id](int j){if(p&&j&&p->cfg.index(id)>=0)p->editDuplicateBand(id,j-1);});return;
+        } else return;
+        auto* box=new AlertWindow(uiText("Parameter filter","Filter parameters"),{},MessageBoxIconType::NoIcon);
+        auto a=cfg.advanced(id);
+        for(int i:fields){auto key=String(i);box->addTextEditor(key,String(a.values[i],2),String(session.english?advancedNames[i]:advancedNamesId[i])+" ("+String(advancedLo[i])+"–"+String(advancedHi[i])+")");box->getTextEditor(key)->setInputRestrictions(12,"0123456789.-");}
+        box->addButton(uiText("Simpan","Save"),1,KeyPress(KeyPress::returnKey));box->addButton(uiText("Batal","Cancel"),0,KeyPress(KeyPress::escapeKey));
+        box->enterModalState(true,ModalCallbackFunction::create([p=self(),box,id,kind,fields](int ok){
+            if(!p||!ok||p->cfg.index(id)<0||p->cfg.kind(id)!=kind)return;
+            auto a=p->cfg.advanced(id);
+            for(int i:fields){auto v=box->getTextEditorContents(String(i));char* end=nullptr;const char* start=v.toRawUTF8();float n=std::strtof(start,&end);
+                if(end==start||*end||!within(n,advancedLo[i],advancedHi[i])){p->say(uiText("Nilai tidak valid","Invalid value"),true);return;}a.values[i]=n;}
+            p->remember();p->cfg.setAdvanced(id,a);p->adjust();
+        }),true);
+    }
+    void editDuplicateBand(int id,int band){
+        if(cfg.kind(id)!=Eq||id<KindCount||id>=Builtins||band<0||band>=10)return;
+        auto b=cfg.advanced(id).bands[band];
+        auto* box=new AlertWindow("EQ "+String(band+1),{},MessageBoxIconType::NoIcon);
+        const char* keys[]={"Hz","dB","Q"};const float vals[]={b.hz,b.gain,b.q};
+        for(int i=0;i<3;++i){box->addTextEditor(keys[i],String(vals[i],2),keys[i]);box->getTextEditor(keys[i])->setInputRestrictions(12,"0123456789.-");}
+        box->addButton(uiText("Simpan","Save"),1,KeyPress(KeyPress::returnKey));box->addButton(uiText("Batal","Cancel"),0,KeyPress(KeyPress::escapeKey));
+        box->enterModalState(true,ModalCallbackFunction::create([p=self(),box,id,band](int ok){
+            if(!p||!ok||p->cfg.index(id)<0||p->cfg.kind(id)!=Eq)return;
+            const char* keys[]={"Hz","dB","Q"};float vals[3]{};const float lo[]={20,-15,.2f},hi[]={20000,15,12};
+            for(int i=0;i<3;++i){auto v=box->getTextEditorContents(keys[i]);char* end=nullptr;const char* start=v.toRawUTF8();vals[i]=std::strtof(start,&end);
+                if(end==start||*end||!within(vals[i],lo[i],hi[i])){p->say(uiText("Nilai band tidak valid","Invalid band value"),true);return;}}
+            auto a=p->cfg.advanced(id);a.bands[band]={vals[0],vals[1],vals[2]};p->remember();p->cfg.setAdvanced(id,a);p->adjust();
+        }),true);
+    }
     void mouseDown(const MouseEvent& e)override{
         if(!preview&&e.mods.isPopupMenu()){
             auto* row=e.originalComponent->findParentComponentOfClass<Row>();
@@ -444,6 +484,9 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             m.addSectionHeader(row->on.getButtonText());
             m.addItem(6,uiText("Ubah nama","Rename"),true,false,glyph(9));
             if(cfg.kind(id)==Eq3)m.addItem(8,uiText("Atur tiga band","Edit three bands"),true,false,glyph(9));
+            const int kind=cfg.kind(id);
+            if(kind==Comp||kind==Gate||kind==Limit||kind==Expander||kind==RoomEcho||(kind==Eq&&id>=KindCount))
+                m.addItem(9,uiText("Parameter lanjutan","Advanced parameters"),true,false,glyph(3));
             m.addItem(7,uiText("Duplikat","Duplicate"),id<Builtins&&cfg.count<Max&&cfg.kind(id)!=Denoise&&cfg.kind(id)!=Speex,false,glyph(9));
             m.addItem(1,cfg.enabled[id]?uiText("Nonaktifkan","Disable"):uiText("Aktifkan","Enable"),row->on.isEnabled(),cfg.enabled[id],glyph(10));
             m.addItem(2,id<Builtins?uiText("Atur ulang nilai","Reset value"):uiText("Buka editor","Open editor"),true,false,glyph(11));
@@ -461,6 +504,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 if(action==5)p->removeFilter(id);
                 if(action==6)p->renameFilter(id);
                 if(action==8)p->editThreeBand(id);
+                if(action==9)p->editAdvanced(id);
                 if(action==7){
                     p->remember();int d=p->cfg.duplicate(id);
                     if(d>=0){p->session.labels[d]=(r.on.getButtonText()+" 2").substring(0,32);p->refresh();p->adjust();}
@@ -625,7 +669,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(error.isNotEmpty()){reopen();say(error,true);return;}
         remember();
         s.uid=d.createIdentifierString();s.name=d.name;
-        if(cfg.index(target)<0){cfg.order[cfg.count++]=target;cfg.enabled[target]=true;}
+        if(cfg.index(target)<0){int at=cfg.index(Limit);if(at<0)at=cfg.count;for(int n=cfg.count;n>at;--n)cfg.order[n]=cfg.order[n-1];cfg.order[at]=target;++cfg.count;cfg.enabled[target]=true;}
         refresh();adjust();reopen();filters.setViewPositionProportionately(0,1);say(d.name+uiText(" dimuat"," loaded"));
     }
     // Native settings overlay: no web runtime, background thread, or animation timer.
@@ -638,9 +682,9 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         int page=0;
         explicit SettingsSurface(Panel& owner):p(owner){
             const char* names[]={uiText("Umum","General"),uiText("Tampilan","Appearance"),"Audio",uiText("Plugin","Plugins"),uiText("Pintasan","Shortcuts"),uiText("Diagnostik","Diagnostics")};
-            for(int i=0;i<6;++i){auto& b=tabs[i];b.setButtonText(names[i]);b.setRadioGroupId(93);b.setClickingTogglesState(true);
+            for(int i=0;i<6;++i){auto& b=tabs[i];b.setButtonText(names[i]);b.setComponentID("pref-tab-"+String(i));b.setRadioGroupId(93);b.setClickingTogglesState(true);
                 b.onClick=[this,i]{showPage(i);};addAndMakeVisible(b);}
-            close.onClick=[this]{setVisible(false);p.more.grabKeyboardFocus();};addAndMakeVisible(close);
+            close.onClick=[this]{setVisible(false);p.settingsFade=-1;setAlpha(1);p.more.grabKeyboardFocus();};addAndMakeVisible(close);
             showPage(0);
         }
         void label(String name){
@@ -683,6 +727,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 action(uiText("Parameter filter lanjutan","Advanced filter parameters"),uiText("Buka","Open"),[this]{setVisible(false);p.advancedSettings();});
             }else if(page==3){
                 action("VST3",uiText("Kelola plugin","Manage plugins"),[this]{setVisible(false);p.pluginMenu();});
+                action("RVC Realtime VST3",uiText("Panduan resmi","Official guide"),[]{URL("https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/main/RVCRealtimeVST/README.en.md").launchInDefaultBrowser();});
                 action("OBS Studio / ReaPlugs",uiText("Buka opsi OBS","Open OBS options"),[this]{setVisible(false);p.obsMenu();});
             }else if(page==4){
                 StringArray keys;for(int k='A';k<='Z';++k)keys.add("Ctrl+Alt+"+String::charToString(juce_wchar(k)));
@@ -721,6 +766,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(!settingsOverlay){settingsOverlay=std::make_unique<SettingsSurface>(*this);addChildComponent(*settingsOverlay);}
         auto& view=static_cast<SettingsSurface&>(*settingsOverlay);view.showPage(view.page);
         view.setBounds(getLocalBounds());view.setVisible(true);view.toFront(true);
+        if(!preview&&audio.visible.load()&&session.motion!=2&&motionEnabled()){settingsFade=Time::getMillisecondCounterHiRes();view.setAlpha(.7f);startTimer(16);}else view.setAlpha(1);
     }
     void advancedSettings(){
         PopupMenu m,rat,attack,rel,language;
@@ -830,12 +876,17 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(pending)publish();
         auto now=Time::getMillisecondCounterHiRes();
         if(!preview){
+            if(settingsFade>=0){
+                const float t=std::clamp(float((now-settingsFade)/160.),0.f,1.f);
+                if(settingsOverlay){if(audio.visible.load()&&settingsOverlay->isVisible())settingsOverlay->setAlpha(.7f+.3f*(1.f-(1.f-t)*(1.f-t)));else settingsOverlay->setAlpha(1);}
+                if(t>=1||!audio.visible.load())settingsFade=-1;
+            }
             if(animation>=0){
                 const float t=std::clamp(float((now-animation)/190.),0.f,1.f);
                 plot.reveal=1.f-(1.f-t)*(1.f-t);if(t>=1)animation=-1;
                 if(audio.visible.load())plot.repaint();
             }
-            const int period=animation>=0?16:scanning||(audio.io&&audio.visible.load())?(session.motion==0?33:session.motion==1?50:100):320;
+            const int period=animation>=0||settingsFade>=0?16:scanning||(audio.io&&audio.visible.load())?(session.motion==0?33:session.motion==1?50:100):320;
             if(period!=getTimerInterval())startTimer(period);
         }
         const bool periodic=now-lastCheck>=2000;
