@@ -77,3 +77,9 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 
 - [x] First cloud candidate 0b96972: run 52087579908 completed successfully; host, 12 layout screenshots, installer/uninstall, two JUCE VST3 editors. Synthetic memory sink 34.331 ms, all-effects 5 seconds of samples had one block >10 ms (max 11.2642 ms), tracked C++ new 0. Not a hardware pass.
 - [ ] Third build includes accelerated 1800 s sample soak and 30 s paced synthetic UI/CPU/RAM measurement; distinguish all values from physical Realtek/VB-CABLE measurements.
+
+### Cloud checkpoint: run 52088980583 (success)
+- [x] Third source candidate 7f999401 compiled, all 60 core assertions, 12 UI screenshots, native VST3 fixtures, installer and uninstall passed. Full evidence in VALIDATION.md.
+- [x] Accelerated 1800 s DSP test and 30 s paced synthetic UI benchmark completed (not a hardware pass).
+- [x] Artifact ZIP and installer digests verified by extraction.
+- [ ] Main, Releases and user laptop unchanged; no stable declaration. Resume from this branch, not a new project.
