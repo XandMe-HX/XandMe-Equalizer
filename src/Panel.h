@@ -31,6 +31,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     }
     ScanJob scan;
     std::unique_ptr<FileChooser> chooser;
+    std::unique_ptr<Component> settingsOverlay;
     bool pending=false,wantsAudio=false,wantsMonitor=false,scanning=false,preview=false;
     std::atomic<bool> listChanged{false};
     bool keyOK=false;
@@ -325,6 +326,10 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     }
     void toggle(){remember();cfg.bypass=!cfg.bypass;refresh();publish();say(cfg.bypass?uiText("Bypass aktif | Suara asli","Bypass on | Raw microphone"):uiText("Rantai filter aktif","Filters active"));}
     bool keyPressed(const KeyPress& k)override{
+        if(settingsOverlay&&settingsOverlay->isVisible()){
+            if(k.getKeyCode()==KeyPress::escapeKey){settingsOverlay->setVisible(false);more.grabKeyboardFocus();return true;}
+            return false;
+        }
         if(preview||!k.getModifiers().isCtrlDown())return false;
         if(k.getKeyCode()==session.monitorKey){left.monitor.triggerClick();return true;}
         if(k.getKeyCode()==session.findKey){findFilter();return true;}
@@ -393,8 +398,13 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(!p||!id)return;
             if(id==30){p->pluginMenu();return;}
             if(p->cfg.index(id-1)>=0||p->cfg.count>=Max)return;
-            p->remember();p->cfg.order[p->cfg.count++]=id-1;p->cfg.enabled[id-1]=true;
+            p->remember();
+            int pos=p->cfg.index(Limit);
+            if(pos<0||id-1==Limit)pos=p->cfg.count;
+            for(int n=p->cfg.count;n>pos;--n)p->cfg.order[n]=p->cfg.order[n-1];
+            p->cfg.order[pos]=id-1;++p->cfg.count;p->cfg.enabled[id-1]=true;
             p->refresh();p->adjust();p->filters.setViewPositionProportionately(0,1);
+            if(p->cfg.active(Denoise)&&p->cfg.active(Speex))p->say(uiText("Dua peredam aktif; biasanya pilih salah satu.","Two suppressors active; usually choose just one."),true);
         });
     }
     void storePlugins(){
@@ -403,6 +413,22 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(state.getSize()<=1024*1024)session.saved[i].state=std::move(state);
             else say(uiText("State VST3 melebihi 1 MiB. Setelan plugin ini tidak disimpan.","Plugin state exceeds 1 MiB and was not saved."),true);
         }
+    }
+    void editThreeBand(int id){
+        auto* box=new AlertWindow(uiText("Equalizer tiga band","Three-band equalizer"),uiText("Low shelf 150 Hz • Mid 1 kHz • High shelf 6 kHz","Low shelf 150 Hz • Mid 1 kHz • High shelf 6 kHz"),MessageBoxIconType::NoIcon);
+        auto g=cfg.eq3Gain[cfg.eq3Slot(id)];
+        const char* keys[]={"low","mid","high"};
+        for(int i=0;i<3;++i){box->addTextEditor(keys[i],String(g[i],1),String(keys[i])+" (dB: -15..15)");box->getTextEditor(keys[i])->setInputRestrictions(8,"0123456789.-");}
+        box->addButton(uiText("Simpan","Save"),1,KeyPress(KeyPress::returnKey));
+        box->addButton(uiText("Batal","Cancel"),0,KeyPress(KeyPress::escapeKey));
+        box->enterModalState(true,ModalCallbackFunction::create([p=self(),box,id](int ok){
+            if(!p||!ok||p->cfg.index(id)<0||p->cfg.kind(id)!=Eq3)return;
+            std::array<float,3> values{};
+            const char* keys[]={"low","mid","high"};
+            for(int i=0;i<3;++i){auto s=box->getTextEditorContents(keys[i]);char* end=nullptr;const char* start=s.toRawUTF8();
+                values[i]=std::strtof(start,&end);if(start==end||*end||!within(values[i],-15,15)){p->say(uiText("Nilai band tidak valid","Invalid band value"),true);return;}}
+            p->remember();p->cfg.eq3Gain[p->cfg.eq3Slot(id)]=values;p->adjust();
+        }),true);
     }
     void mouseDown(const MouseEvent& e)override{
         if(!preview&&e.mods.isPopupMenu()){
@@ -417,6 +443,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             };
             m.addSectionHeader(row->on.getButtonText());
             m.addItem(6,uiText("Ubah nama","Rename"),true,false,glyph(9));
+            if(cfg.kind(id)==Eq3)m.addItem(8,uiText("Atur tiga band","Edit three bands"),true,false,glyph(9));
             m.addItem(7,uiText("Duplikat","Duplicate"),id<Builtins&&cfg.count<Max&&cfg.kind(id)!=Denoise&&cfg.kind(id)!=Speex,false,glyph(9));
             m.addItem(1,cfg.enabled[id]?uiText("Nonaktifkan","Disable"):uiText("Aktifkan","Enable"),row->on.isEnabled(),cfg.enabled[id],glyph(10));
             m.addItem(2,id<Builtins?uiText("Atur ulang nilai","Reset value"):uiText("Buka editor","Open editor"),true,false,glyph(11));
@@ -428,11 +455,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 if(action==1)r.on.triggerClick();
                 if(action==2){
                     if(id>=Builtins)r.editor.triggerClick();
-                    else{p->remember();p->cfg.value[id]=ranges[p->cfg.kind(id)].initial;p->refresh();p->adjust();}
+                    else{p->remember();p->cfg.value[id]=ranges[p->cfg.kind(id)].initial;if(p->cfg.kind(id)==Eq3)p->cfg.eq3Gain[p->cfg.eq3Slot(id)]={};p->refresh();p->adjust();}
                 }
                 if(action==3||action==4)p->list.shift(id,action==3?-1:1);
                 if(action==5)p->removeFilter(id);
                 if(action==6)p->renameFilter(id);
+                if(action==8)p->editThreeBand(id);
                 if(action==7){
                     p->remember();int d=p->cfg.duplicate(id);
                     if(d>=0){p->session.labels[d]=(r.on.getButtonText()+" 2").substring(0,32);p->refresh();p->adjust();}
@@ -601,7 +629,101 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(cfg.index(target)<0){cfg.order[cfg.count++]=target;cfg.enabled[target]=true;}
         refresh();adjust();reopen();filters.setViewPositionProportionately(0,1);say(d.name+uiText(" dimuat"," loaded"));
     }
+    // Native settings overlay: no web runtime, background thread, or animation timer.
+    struct SettingsSurface final : Component {
+        Panel& p;
+        std::array<TextButton,6> tabs;
+        TextButton close{uiText("Kembali","Back")};
+        OwnedArray<Label> labels;
+        OwnedArray<Component> fields;
+        int page=0;
+        explicit SettingsSurface(Panel& owner):p(owner){
+            const char* names[]={uiText("Umum","General"),uiText("Tampilan","Appearance"),"Audio",uiText("Plugin","Plugins"),uiText("Pintasan","Shortcuts"),uiText("Diagnostik","Diagnostics")};
+            for(int i=0;i<6;++i){auto& b=tabs[i];b.setButtonText(names[i]);b.setRadioGroupId(93);b.setClickingTogglesState(true);
+                b.onClick=[this,i]{showPage(i);};addAndMakeVisible(b);}
+            close.onClick=[this]{setVisible(false);p.more.grabKeyboardFocus();};addAndMakeVisible(close);
+            showPage(0);
+        }
+        void label(String name){
+            auto* l=labels.add(new Label);l->setText(name,dontSendNotification);l->setFont(font(14));addAndMakeVisible(l);
+        }
+        void toggle(String name,bool value,std::function<void(bool)> setter){
+            label(name);auto* b=new ToggleButton(uiText("Aktif","Enabled"));fields.add(b);addAndMakeVisible(b);
+            b->setToggleState(value,dontSendNotification);b->onClick=[b,setter]{setter(b->getToggleState());};
+        }
+        void choice(String name,StringArray values,int selected,std::function<void(int)> setter){
+            label(name);auto* b=new ComboBox;fields.add(b);addAndMakeVisible(b);b->setTitle(name);
+            b->addItemList(values,1);b->setSelectedItemIndex(selected,dontSendNotification);
+            b->onChange=[b,setter]{if(b->getSelectedItemIndex()>=0)setter(b->getSelectedItemIndex());};
+        }
+        void action(String name,String button,std::function<void()> fn){
+            label(name);auto* b=new TextButton(button);fields.add(b);addAndMakeVisible(b);b->onClick=std::move(fn);
+        }
+        void showPage(int index){
+            page=index;labels.clear();fields.clear();
+            for(int i=0;i<6;++i)tabs[i].setToggleState(i==page,dontSendNotification);
+            if(page==0){
+                choice(uiText("Bahasa (terapkan setelah buka ulang)","Language (applied on restart)"),{"Bahasa Indonesia","English"},p.session.english?1:0,[this](int v){p.session.english=v==1;});
+                toggle(uiText("Tutup X ke tray","Close X to tray"),p.session.closeToTray,[this](bool v){p.session.closeToTray=v;});
+                toggle(uiText("Jalankan saat masuk Windows","Start at Windows sign-in"),autostart(),[this](bool v){
+                    if(!setAutostart(v))AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,uiText("Startup gagal","Startup failed"),uiText("Windows menolak perubahan.","Windows rejected the change."));});
+                action(uiText("Preset kustom","Custom presets"),uiText("Buka folder","Open folder"),[]{auto f=presetDirectory();if(f.createDirectory().wasOk())f.revealToUser();});
+                action(uiText("Daftar preset","Preset list"),uiText("Segarkan","Refresh"),[this]{p.reloadPresets();});
+            }else if(page==1){
+                choice(uiText("Tema","Theme"),{uiText("Gelap","Dark"),uiText("Terang","Light"),uiText("Sistem","System")},p.session.followSystem?2:p.session.light?1:0,
+                    [this](int v){p.session.followSystem=v==2;p.setTheme(v==2?!Desktop::getInstance().isDarkModeActive():v==1);sendLookAndFeelChange();repaint();});
+                choice(uiText("Gerakan dan meter","Motion and meters"),{"Premium",uiText("Seimbang","Balanced"),uiText("Hemat","Performance")},p.session.motion,[this](int v){p.session.motion=v;p.motionChanged();});
+                toggle(uiText("Pendamping meter","Meter companion"),p.session.pet,[this](bool v){p.meters.pet=p.session.pet=v;p.meters.repaint();});
+                toggle(uiText("Bunyi UI hanya di monitor","UI sound in monitor only"),p.session.clicks,[this](bool v){p.session.clicks=v;});
+            }else if(page==2){
+                choice(uiText("Sinyal monitor","Monitor signal"),{uiText("Hasil filter","Processed"),uiText("Asli","Raw")},p.session.rawMonitor?1:0,[this](int v){p.setRawMonitor(v==1);});
+                label(uiText("Volume monitor","Monitor volume"));auto* s=new Slider;fields.add(s);addAndMakeVisible(s);
+                setup(*s,uiText("Volume monitor","Monitor volume"),0,100,1," %");s->setValue(p.session.monitorVolume,dontSendNotification);
+                s->onValueChange=[this,s]{p.left.volume.setValue(s->getValue(),sendNotificationSync);};
+                action(uiText("Perangkat audio","Audio devices"),uiText("Segarkan","Refresh"),[this]{p.devices();p.reopen();});
+                action(uiText("Parameter filter lanjutan","Advanced filter parameters"),uiText("Buka","Open"),[this]{setVisible(false);p.advancedSettings();});
+            }else if(page==3){
+                action("VST3",uiText("Kelola plugin","Manage plugins"),[this]{setVisible(false);p.pluginMenu();});
+                action("OBS Studio / ReaPlugs",uiText("Buka opsi OBS","Open OBS options"),[this]{setVisible(false);p.obsMenu();});
+            }else if(page==4){
+                StringArray keys;for(int k='A';k<='Z';++k)keys.add("Ctrl+Alt+"+String::charToString(juce_wchar(k)));
+                choice("Bypass",keys,p.session.bypassKey-'A',[this](int v){
+                    if(p.bindBypass&&p.bindBypass(v+'A')){p.session.bypassKey=v+'A';p.bypass.setTooltip("Bypass | Ctrl+Alt+"+String::charToString(juce_wchar(p.session.bypassKey)));}
+                    else AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,uiText("Pintasan tidak tersedia","Shortcut unavailable"),uiText("Pintasan tidak berubah. Pilih tombol lain.","Shortcut unchanged. Choose another key."));});
+                choice(uiText("Dengar","Listen"),{"Ctrl+M","Ctrl+L","Ctrl+J"},p.session.monitorKey=='M'?0:p.session.monitorKey=='L'?1:2,[this](int v){p.session.monitorKey="MLJ"[v];});
+                choice(uiText("Cari filter","Find filter"),{"Ctrl+K","Ctrl+F","Ctrl+G"},p.session.findKey=='K'?0:p.session.findKey=='F'?1:2,[this](int v){p.session.findKey="KFG"[v];});
+                action("Ctrl+Z / Ctrl+Y",uiText("Ulangi perubahan","Redo change"),[this]{p.undoLast(true);});
+            }else{
+                action(uiText("CPU, RAM dan latensi","CPU, RAM and latency"),uiText("Lihat statistik","View diagnostics"),[this]{p.stats();});
+                action(uiText("Perangkat dan endpoint","Devices and endpoints"),uiText("Segarkan","Refresh"),[this]{p.devices();});
+                action(uiText("Jendela","Window"),uiText("Simpan ke tray","Hide to tray"),[this]{setVisible(false);if(p.hide)p.hide();});
+                action(uiText("Aplikasi","Application"),uiText("Keluar","Exit"),[this]{if(p.exit)p.exit();});
+            }
+            resized();repaint();
+        }
+        void paint(Graphics& g)override{
+            g.fillAll(colour::base);glass(g,getLocalBounds().toFloat().reduced(12),colour::rail,16);
+            title(g,{28,17,getWidth()-150,34},uiText("Pengaturan","Settings"),23,true);
+            g.setColour(colour::line.withAlpha(.22f));g.drawHorizontalLine(58,28.f,float(getWidth()-28));
+            g.drawVerticalLine(186,70.f,float(getHeight()-24));
+            title(g,{207,74,getWidth()-240,28},tabs[page].getButtonText(),19,true);
+        }
+        void resized()override{
+            close.setBounds(getWidth()-126,20,94,30);
+            for(int i=0;i<6;++i)tabs[i].setBounds(28,76+i*39,140,33);
+            int w=getWidth()-232;
+            for(int i=0;i<labels.size();++i){
+                int y=110+i*43;labels[i]->setBounds(207,y,std::max(140,w/2),34);
+                fields[i]->setBounds(213+w/2,y+2,w/2-9,30);
+            }
+        }
+    };
     void settings(){
+        if(!settingsOverlay){settingsOverlay=std::make_unique<SettingsSurface>(*this);addChildComponent(*settingsOverlay);}
+        auto& view=static_cast<SettingsSurface&>(*settingsOverlay);view.showPage(view.page);
+        view.setBounds(getLocalBounds());view.setVisible(true);view.toFront(true);
+    }
+    void advancedSettings(){
         PopupMenu m,rat,attack,rel,language;
         language.addItem(14,"Bahasa Indonesia",true,!session.english);language.addItem(15,"English",true,session.english);
         m.addSubMenu("Bahasa / Language",language);
@@ -796,6 +918,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         vst.setBounds(r-88,y,88,29);add.setBounds(r-182,y,88,29);obs.setBounds(r-282,y,94,29);
         filters.setBounds(x,y+34,width,rows*38);list.setSize(width-12,std::max(38,cfg.count*38));
         status.setBounds(x,bottom-29,width,26);
+        if(settingsOverlay)settingsOverlay->setBounds(getLocalBounds());
     }
 };
 }

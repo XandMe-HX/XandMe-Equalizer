@@ -50,3 +50,10 @@ Runner: Windows Server 2022, AMD EPYC 9V74 VM with 4 logical processors and 17,1
 | Installer SHA-256 | 184975eabc6c0a6e038b34a79e6a3fcd6f8cb71d650b222578dc8ce60945ed16 |
 
 Release gates outstanding: physical Realtek and headphone tests, stable ID across OS/driver updates, actual VB-CABLE end-to-end latency/desktop isolation, 30-minute wall-clock device soak without xruns, updated OBS script with ReaPlugs GUI, license review before any external distribution, installation/old-version cleanup on user's laptop. Windows APO deployment would require driver-package/endpoint association, so no direct physical microphone replacement has been implemented. Standalone VST2 host, full duplicate built-in filter slots, advanced animations/settings UI and AI/formant voice conversion are still outstanding.
+
+## 0.6.0 cloud candidate (work in progress)
+- Isolated branch revision/0.6.0; main and laptop not modified.
+- Added upstream SpeexDSP 1.2.1, optional three-band shelf/peak EQ, de-esser, polarity, robot, reverb, saturation and three bounded duplicate slots; the duplicate delay/filter state and primary value are independent, global advanced dynamics parameters remain shared. Denoise stages are not repeatable to avoid unnecessary stacked latency.
+- Native, category-based settings surface. Language changes apply after restarting as in 0.5.0.
+- Windows CI includes a separate wall-clock 30-minute synthetic DSP job. This does not verify actual Realtek, headphones, virtual cable or hardware underruns.
+- 0.6.0 has not yet passed acceptance. Do not promote to stable or overwrite the 0.5.0 installed version until CI and physical-device tests are reviewed.

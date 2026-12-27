@@ -70,6 +70,18 @@ inline int visualCheck(File path) {
         if(!out.openedOk()||!PNGImageFormat().writeImageToStream(image,out))return 34;
         out.flush();
     }
+    // Settings surfaces must fit at the smallest supported logical size.
+    ui.setSize(910,432);ui.settings();
+    auto& prefs=static_cast<Panel::SettingsSurface&>(*ui.settingsOverlay);
+    for(bool light:{true,false})for(int page=0;page<6;++page){
+        ui.setTheme(light);prefs.showPage(page);
+        for(auto* c:prefs.fields)if(!prefs.getLocalBounds().contains(c->getBounds()))return 90;
+        auto target=path.getChildFile("settings-"+String(page)+(light?"-light.png":"-dark.png"));
+        auto img=prefs.createComponentSnapshot(prefs.getLocalBounds(),true,1.5f);
+        FileOutputStream out(target);out.setPosition(0);out.truncate();
+        if(!out.openedOk()||!PNGImageFormat().writeImageToStream(img,out))return 91;
+    }
+    prefs.setVisible(false);
     // Invalidate the cached response after a band change, a drag and a theme switch.
     auto inspect=[&]{
         auto img=ui.plot.createComponentSnapshot(ui.plot.getLocalBounds(),true,1.f);
@@ -269,7 +281,9 @@ struct Measurement final : DocumentWindow, private juce::Timer {
     void begin(){
         if(!report.getParentDirectory().createDirectory().wasOk()||report.exists()){finish(52);return;}
         auto& a=ui.audio;
-        ui.cfg=preset(2);ui.cfg.enabled.fill(true);ui.refresh();
+        ui.cfg=preset(2);
+        for(int i=Eq3;i<KindCount;++i){ui.cfg.order[ui.cfg.count-1]=i;ui.cfg.order[ui.cfg.count++]=Limit;}
+        ui.cfg.enabled.fill(true);ui.refresh();
         ui.left.presets.setSelectedId(3,dontSendNotification);
         ui.start.setButtonText("Hentikan uji");
         ui.start.setEnabled(true);

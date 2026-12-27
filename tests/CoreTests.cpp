@@ -41,6 +41,7 @@ static double response(Config c, double hz, float scale=0.1f, int secs=1) {
 }
 static int soak(int seconds,bool pace) {
     Engine e; Config c;
+    for(int i=Eq3;i<KindCount;++i){c.order[c.count-1]=i;c.order[c.count++]=Limit;}
     c.enabled.fill(true);
     Block b;
     double energy=0,peak=0,slow=0;
@@ -133,6 +134,10 @@ int main(int argc,char** argv) try {
     c=alone(TrimGain);c.value[TrimGain]=3;
     int d=c.duplicate(TrimGain);check(d>=KindCount&&valid(c),"duplicate instance valid");
     c.value[d]=6;check(std::abs(response(c,1000)-9)<.05,"duplicate independent gain values");
+    // Natural presets must not shut off quiet sustained notes; this is synthetic, not recorded voice.
+    for(int p:{4,5,8,9,10})check(response(preset(p),200,.003f,2)>-4,"quiet sustained tone retained");
+    c=alone(Eq3);c.eq3Gain[0]={6,0,-5};
+    check(std::abs(response(c,40)-6)<.3&&std::abs(response(c,16000)+5)<.3,"3-band shelf response");
     c=alone(Polarity);b.fill(.25f);e.run(c,b);check(b[0]==-.25f,"polarity inversion");
     c=alone(Saturate);b.fill(.9f);e.run(c,b);check(std::isfinite(b[0])&&b[0]<1,"bounded saturation");
     c=alone(Speex);check(std::isfinite(response(c,1000,.03f,2)),"SpeexDSP finite output");

@@ -40,6 +40,7 @@ struct Session {
             if(labels[id].isNotEmpty())e->setAttribute("label",labels[id]);
             e->setAttribute("id",id);if(id>=KindCount&&id<Builtins)e->setAttribute("kind",cfg.kind(id));e->setAttribute("active",int(cfg.enabled[id]));
             e->setAttribute("v",cfg.value[id]);
+            if(cfg.kind(id)==Eq3){auto g=cfg.eq3Gain[cfg.eq3Slot(id)];e->setAttribute("low",g[0]);e->setAttribute("mid",g[1]);e->setAttribute("high",g[2]);}
             if(id>=Builtins){
                 const auto& s=saved[id-Builtins];
                 e->setAttribute("uid",s.uid);e->setAttribute("name",s.name);
@@ -96,6 +97,7 @@ struct Session {
                 if(id>=KindCount&&id<Builtins){c.duplicateKinds[id-KindCount]=e->getIntAttribute("kind",-1);++c.generation[id-KindCount];}
                 next.labels[id]=e->getStringAttribute("label").removeCharacters("\r\n\t").trim().substring(0,32);
                 c.order[c.count++]=id;c.enabled[id]=e->getBoolAttribute("active");c.value[id]=number(*e,"v");
+                if(c.kind(id)==Eq3&&e->hasAttribute("low"))c.eq3Gain[c.eq3Slot(id)]={number(*e,"low"),number(*e,"mid"),number(*e,"high")};
                 if(id>=Builtins){
                     auto& s=next.saved[id-Builtins];
                     s.name=e->getStringAttribute("name");s.uid=e->getStringAttribute("uid");

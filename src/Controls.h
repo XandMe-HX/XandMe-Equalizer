@@ -85,6 +85,7 @@ struct Row final : Component {
         if(!plugin){
             const int kind=c.kind(id);auto range=ranges[kind];
             String label=String(filterLabel(kind));
+            if(kind==Eq3)label+=uiText(" | klik kanan untuk tiga band"," | right-click to edit bands");
             if(id==Eq)label+=uiText(" | penguatan"," | gain");
             if(id==Gate||id==Comp)label+=uiText(" | ambang"," | threshold");
             if(id==Agc)label+=" | target";
@@ -94,6 +95,8 @@ struct Row final : Component {
             amount.setMouseDragSensitivity(250);
             amount.setScrollWheelEnabled(false);amount.setPopupMenuEnabled(false);
             if(kind==Polarity)amount.setVisible(false);
+            amount.setTooltip(String{});
+            if(kind==Speex)amount.setTooltip(uiText("Reduksi derau SpeexDSP dalam dB. Biasanya gunakan Speex atau RNNoise, bukan keduanya.","SpeexDSP noise reduction in dB. Usually use Speex or RNNoise, not both."));
             if(kind==Denoise)amount.setTooltip(uiText("Campuran RNNoise. 100% untuk hasil model penuh. Matikan untuk nyanyian.","RNNoise mix. 100% uses the full model output. Turn off for singing."));
         }
     }

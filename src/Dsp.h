@@ -35,7 +35,8 @@ struct Config {
     std::array<int,Max> order{};
     std::array<int,Builtins-KindCount> duplicateKinds{};
     std::array<unsigned,Builtins-KindCount> generation{};
-    int count=KindCount;
+    std::array<std::array<float,3>,Builtins-KindCount+1> eq3Gain{};
+    int count=VoicePitch+1;
     bool bypass=false;
     float ratio=3,attack=5,release=130;
     float gateHold=120,gateRelease=110,limitRelease=70,expandRatio=2,echoDelay=145,echoFeedback=20;
@@ -46,8 +47,8 @@ struct Config {
             order[i]=i;
             if (i<KindCount) { value[i]=ranges[i].initial; enabled[i]=i!=Tail && i!=Agc && i<TrimGain; }
         }
-        order[Limit]=TrimGain;order[TrimGain]=Expander;order[Expander]=RoomEcho;for(int i=RoomEcho;i<KindCount-1;++i)order[i]=i+1;
-        order[KindCount-1]=Limit;
+        order[Limit]=TrimGain;order[TrimGain]=Expander;order[Expander]=RoomEcho;for(int i=RoomEcho;i<VoicePitch;++i)order[i]=i+1;
+        order[VoicePitch]=Limit;
         duplicateKinds.fill(-1);
     }
     int index(int id) const {
@@ -55,12 +56,13 @@ struct Config {
         return -1;
     }
     int kind(int id) const noexcept {return id<KindCount?id:id<Builtins?duplicateKinds[id-KindCount]:-1;}
+    int eq3Slot(int id) const noexcept {return id>=KindCount&&id<Builtins?id-KindCount+1:0;}
     int duplicate(int id) {
         if(id<0||id>=Builtins||index(id)<0||count>=Max)return -1;
         const int k=kind(id);if(k<0||k>=KindCount||k==Denoise||k==Speex)return -1;
         for(int d=KindCount;d<Builtins;++d)if(index(d)<0){
             duplicateKinds[d-KindCount]=k;++generation[d-KindCount];
-            value[d]=value[id];enabled[d]=enabled[id];
+            value[d]=value[id];enabled[d]=enabled[id];eq3Gain[eq3Slot(d)]=eq3Gain[eq3Slot(id)];
             const int after=index(id)+1;
             for(int n=count;n>after;--n)order[n]=order[n-1];
             order[after]=d;++count;return d;
@@ -130,6 +132,7 @@ inline bool valid(const Config& c) {
         if(i>=KindCount&& !seen[i])continue;
         if(k<0||k>=KindCount||(i>=KindCount&&(k==Denoise||k==Speex))||!within(c.value[i],ranges[k].lo,ranges[k].hi))return false;
     }
+    for(auto gains:c.eq3Gain)for(float v:gains)if(!within(v,-15,15))return false;
     for(auto b:c.bands) if(!within(b.hz,20,20000)||!within(b.gain,-15,15)||!within(b.q,.2f,12)) return false;
     return true;
 }
@@ -146,6 +149,14 @@ struct Biquad {
         if(type==High) {b0=b2=.5*(1+cs)*norm;b1=-2*b0;}
         else if(type==Hum) {b0=b2=norm;b1=a1;}
         else {b0=(1+alpha*A)*norm;b1=a1;b2=(1-alpha*A)*norm;}
+    }
+    void shelf(bool upper,Band b){
+        const double w=2*pi*b.hz/rate,cs=std::cos(w);
+        const double A=std::pow(10.,b.gain/40.), beta=std::sqrt(2*A)*std::sin(w);
+        const double p=A+1,m=A-1;
+        const double a0=upper?p-m*cs+beta:p+m*cs+beta;
+        if(upper){b0=A*(p+m*cs+beta)/a0;b1=-2*A*(m+p*cs)/a0;b2=A*(p+m*cs-beta)/a0;a1=2*(m-p*cs)/a0;a2=(p-m*cs-beta)/a0;}
+        else{b0=A*(p-m*cs+beta)/a0;b1=2*A*(m-p*cs)/a0;b2=A*(p-m*cs-beta)/a0;a1=-2*(m+p*cs)/a0;a2=(p+m*cs-beta)/a0;}
     }
     void process(Block& b) {
         for(float& x:b) {
@@ -271,8 +282,10 @@ public:
     void process(int id,float v,const Config& c,Block& b) noexcept {
             switch(id) {
                 case Eq3:{
-                    const float hz[]={150,1000,6000};
-                    for(int k=0;k<3;++k){eq3[k].set(Eq,{hz[k],c.bands[k==0?2:k==1?5:8].gain,.65f});eq3[k].process(b);}
+                    eq3[0].shelf(false,{150,c.eq3Gain[0][0],.707f});
+                    eq3[1].set(Eq,{1000,c.eq3Gain[0][1],.707f});
+                    eq3[2].shelf(true,{6000,c.eq3Gain[0][2],.707f});
+                    for(auto& filter:eq3)filter.process(b);
                     const float g=linear(v);for(auto& x:b)x*=g;break;
                 }
                 case DeEss:{
@@ -418,7 +431,7 @@ public:
             const int slot=i-KindCount;auto& one=isolated[slot];int k=c.kind(i);
             if(k!=kinds[slot]||c.generation[slot]!=generations[slot]){extra[slot]->reset();kinds[slot]=k;generations[slot]=c.generation[slot];}
             one=c;one.count=0;
-            if(k>=0&&k<KindCount&&c.active(i)){one.count=1;one.order[0]=k;one.value[k]=c.value[i];one.enabled[k]=true;}
+            if(k>=0&&k<KindCount&&c.active(i)){one.count=1;one.order[0]=k;one.value[k]=c.value[i];one.enabled[k]=true;one.eq3Gain[0]=c.eq3Gain[c.eq3Slot(i)];}
             extra[i-KindCount]->prepare(one);
         }
         if(!c.bypass)for(int n=0;n<c.count;++n){
