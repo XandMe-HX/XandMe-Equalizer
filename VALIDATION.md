@@ -68,3 +68,14 @@ Release gates outstanding: physical Realtek and headphone tests, stable ID acros
 - Installer SHA-256 `cd402750cd57abebe6192ae8f010ec8b9dfbf40c9404d0964faac997f83dcfd7`; artifact `17970626786` (ZIP digest `5261ec2ee1aed3b882319e0c4aecf07fd01992dfc61305a65f62dc5d1516e92b`). Candidate only, unsigned. No stable release or installation on the user's laptop.
 - Paced DSP job started and continues independently on GitHub Actions; result not yet verified at checkpoint.
 - Known remaining: actual microphone/monitor/VB-CABLE/hotplug/OBS and ReaPlugs, runtime third-party plugin crash isolation, complete per-instance advanced parameters, adaptive monitor drift, full localization and requested animation polish, AI voice conversion, direct physical microphone effects without a virtual endpoint, licensing decision before broader distribution.
+
+## 0.6.0 wall-clock follow-up
+- Earlier 0.6 candidate run [52093564545](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52093564545), paced-dsp job 161077767962: completed successfully. 1800 s synthetic audio in 1800.01 s, maximum block 3.4362 ms, zero blocks >=10 ms, zero observed scalar C++ new calls. This proves only the scheduled synthetic DSP test, not device underruns. The final 0.6 source run has its own pace job.
+
+## 0.7.0 cloud candidate
+- Code checkpoint b479694d2b909993818819e2720377c60d93693d; [Windows run 52097045920](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52097045920). Build, tests, and package pending at this checkpoint.
+- Per-plugin worker: each enabled populated slot contributes one 480-frame block (10 ms) of pipeline buffering, in addition to any plugin-internal latency. Late or crashed workers switch to aligned dry data; worker process isolation is not a security sandbox. The native editor is in the plugin worker. The host cannot promise <50 ms for six plugins.
+- Adaptive monitor controller tested separately with a local C++ harness: 180,000 blocks at 44.1 and 48 kHz, capture/render mismatch +/-1000 ppm, simulated queue remained 2–4 blocks. Actual WASAPI devices still need verification.
+- Duplicate filter parameters (including duplicate EQ bands) now persist separately in schema 5; old schema 4 presets inherit existing primary advanced settings. No laptop or main branch edits.
+- Additional local controller-only jitter simulation (verification/MonitorClockJitter.cpp), +/-2000 ppm and bounded +/-4 ms arrival jitter, 180,000 blocks per case: queues stayed 2–4 for all four cases at 44.1/48 kHz; no starvation in this model. Reproduce with `g++ -std=c++20 -O2 -Isrc verification/MonitorClockJitter.cpp -o monitor-test && ./monitor-test`.
+- Final 0.6 source run 52093943743 is now fully green: paced job 161079015471 measured 1800 s of synthetic audio in 1800.01 s, peak block time 4.6369 ms, zero >=10 ms blocks, zero observed scalar C++ new calls. Both independent 0.6 pace runs passed. Hardware remains untested.
