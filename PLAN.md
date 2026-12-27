@@ -101,6 +101,7 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Independent duplicate EQ and dynamics settings, schema 5 with migration from 4, three creative presets, settings navigation icons/fade and official RVC guide.
 - [ ] Test new schema with legacy presets, verify second build and document isolated plugin overhead.
 - [x] Initial 0.7 Windows build, VST3 fixtures (native editor, state and forced crash fallback), uninstall and 30 s synthetic metrics verified in run 52096424677.
-- [x] Feature-complete source b479694d passed host build and screenshot checks; visual review found parsing of negative tab indices, so do not distribute that build.
+- [x] Feature-candidate source b479694d passed host build and screenshot checks; visual review found parsing of negative tab indices, so do not distribute that build.
 - [x] Correct tab ID parsing and add automated all-six-tab glyph checks; strengthen real worker round-trip verification.
-- [ ] Final source ae9066d7: [Windows run 52098179973](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52098179973); await build, fixture and package results. Paced DSP separate job.
+- [x] Final source ae9066d7: [Windows run 52098179973](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52098179973); build job, two fixture worker round trips, screenshots, installer and uninstall verified.
+- [ ] Latest 30-minute wall-clock synthetic DSP paced job still running; physical-device acceptance, external plugin tests and full feature list still pending.
