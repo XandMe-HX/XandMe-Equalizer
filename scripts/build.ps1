@@ -49,7 +49,9 @@ if(!$status -and $env:GITHUB_ACTIONS -eq 'true'){
 }
 $nsis=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'NSIS\makensis.exe'
 if(!(Test-Path -LiteralPath $nsis)){$nsis=(Get-Command makensis.exe -ErrorAction Stop).Source}
-Invoke-BuildStep $nsis @('/V3','packaging\Setup.nsi')
+$version=(Get-Content -LiteralPath 'build/xm-version.txt' -Raw).Trim()
+if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid CMake application version'}
+Invoke-BuildStep $nsis @('/V3',"/DAPP_VERSION=$version",'packaging\Setup.nsi')
 if ($env:GITHUB_ACTIONS -eq 'true') { & ./scripts/uninstall-test.ps1 }
 if($status){throw $status}
 }

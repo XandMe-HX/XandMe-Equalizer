@@ -122,3 +122,4 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [ ] Re-run corrected host and inspect exact regression exit codes.
 - [x] Reproduce initial regression in an extracted-code C++ harness (exit 71); corrected code exit 0.
 - [x] Initial runner log confirms exit 71; both new-version VST3 fixture round trips and crash fallback passed despite host regression. Corrected run remains pending.
+- [x] Screenshot inspection caught stale 0.7.0 footer; centralize runtime, UI and installer version in CMake. Local C++ string macro and A/B harness pass; Windows packaging needs final check.

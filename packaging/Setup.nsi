@@ -1,4 +1,7 @@
 Unicode true
+!ifndef APP_VERSION
+  !error "Pass /DAPP_VERSION from the CMake build"
+!endif
 Name "XandMe Equalizer"
 OutFile "..\dist\XandMe-Equalizer-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\XandMe Equalizer"
@@ -47,7 +50,7 @@ Section
   CreateShortcut "$SMPROGRAMS\XandMe Equalizer.lnk" "$INSTDIR\XandMe Equalizer.exe"
   CreateShortcut "$DESKTOP\XandMe Equalizer.lnk" "$INSTDIR\XandMe Equalizer.exe"
   WriteRegStr HKCU "${ARP}" "DisplayName" "XandMe Equalizer"
-  WriteRegStr HKCU "${ARP}" "DisplayVersion" "0.8.0"
+  WriteRegStr HKCU "${ARP}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\XandMe Equalizer.exe"
   WriteRegStr HKCU "${ARP}" "Publisher" "XandMe"
   WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
