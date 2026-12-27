@@ -83,8 +83,8 @@ struct Row final : Component {
         amount.setVisible(!plugin);editor.setVisible(plugin);
         editor.setButtonText(loaded?uiText("Buka editor","Open editor"):uiText("Pilih ulang VST3","Reselect VST3"));
         if(!plugin){
-            auto range=ranges[id];
-            String label=String(filterLabel(id));
+            const int kind=c.kind(id);auto range=ranges[kind];
+            String label=String(filterLabel(kind));
             if(id==Eq)label+=uiText(" | penguatan"," | gain");
             if(id==Gate||id==Comp)label+=uiText(" | ambang"," | threshold");
             if(id==Agc)label+=" | target";
@@ -93,7 +93,8 @@ struct Row final : Component {
             amount.setEnabled(c.enabled[id]);amount.setDoubleClickReturnValue(true,range.initial);
             amount.setMouseDragSensitivity(250);
             amount.setScrollWheelEnabled(false);amount.setPopupMenuEnabled(false);
-            if(id==Denoise)amount.setTooltip(uiText("Campuran RNNoise. 100% untuk hasil model penuh. Matikan untuk nyanyian.","RNNoise mix. 100% uses the full model output. Turn off for singing."));
+            if(kind==Polarity)amount.setVisible(false);
+            if(kind==Denoise)amount.setTooltip(uiText("Campuran RNNoise. 100% untuk hasil model penuh. Matikan untuk nyanyian.","RNNoise mix. 100% uses the full model output. Turn off for singing."));
         }
     }
 };
@@ -135,7 +136,7 @@ struct FilterList final : Component {
             r.setVisible(present);
             if(present){
                 bool loaded=i<Builtins||rack.slots[i-Builtins].fx!=nullptr;
-                r.refresh(cfg,s.labels[i].isNotEmpty()?s.labels[i]:i<Builtins?String(filterLabel(i)):s.saved[i-Builtins].name,loaded);
+                r.refresh(cfg,s.labels[i].isNotEmpty()?s.labels[i]:i<Builtins?String(filterLabel(cfg.kind(i))):s.saved[i-Builtins].name,loaded);
             }
         }
         setSize(getWidth(),std::max(38,cfg.count*38));resized();repaint();

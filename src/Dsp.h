@@ -1,5 +1,6 @@
 #pragma once
 #include <rnnoise.h>
+#include <speex/speex_preprocess.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,9 +12,9 @@ namespace xm {
 constexpr int rate=48000, N=480, plugins=6;
 constexpr double pi=std::numbers::pi;
 using Block=std::array<float,N>;
-enum Filter {High,Hum,Click,Denoise,Tail,Gate,Eq,Comp,Agc,Limit,TrimGain,Expander,RoomEcho,Notch,Optical,Upward,VoicePitch,Builtins,Max=Builtins+plugins};
+enum Filter {High,Hum,Click,Denoise,Tail,Gate,Eq,Comp,Agc,Limit,TrimGain,Expander,RoomEcho,Notch,Optical,Upward,VoicePitch,Eq3,DeEss,Speex,Polarity,Robot,Reverb,Saturate,KindCount,Builtins=KindCount+3,Max=Builtins+plugins};
 struct Range { const char* name; const char* unit; float lo,hi,step,initial; };
-inline constexpr Range ranges[Builtins]={
+inline constexpr Range ranges[KindCount]={
     {"High-pass","Hz",20,250,1,80}, {"Dengung 50 Hz","Q",5,60,1,22},
     {"Peredam klik","%",0,100,1,80}, {"RNNoise","%",0,100,1,100},
     {"Reduksi ekor gema","%",0,85,1,35}, {"Noise gate","dB",-75,-20,1,-52},
@@ -21,7 +22,10 @@ inline constexpr Range ranges[Builtins]={
     {"AGC","dB",-35,-10,.5,-20}, {"Limiter","dB",-12,0,.5,-1},
     {"Gain","dB",-18,18,.5,0},{"Expander","dB",-75,-20,1,-56},{"Echo","%",0,40,1,12},
     {"Anti-ngiing","Hz",100,12000,1,3200},{"Opto","dB",-42,0,.5,-18},
-    {"Angkat vokal","dB",0,12,.5,4},{"Ubah nada","st",-12,12,.5,0}
+    {"Angkat vokal","dB",0,12,.5,4},{"Ubah nada","st",-12,12,.5,0},
+    {"EQ 3-band","dB",-12,12,.5,0},{"De-esser","dB",-24,0,.5,-6},
+    {"SpeexDSP","dB",-60,-5,1,-20},{"Balik polaritas","%",0,100,100,100},
+    {"Robot","Hz",20,120,1,35},{"Reverb","%",0,35,1,12},{"Saturasi","%",0,50,1,10}
 };
 struct Band { float hz=1000,gain=0,q=1; };
 struct Config {
@@ -29,7 +33,9 @@ struct Config {
     std::array<float,Max> value{};
     std::array<bool,Max> enabled{};
     std::array<int,Max> order{};
-    int count=Builtins;
+    std::array<int,Builtins-KindCount> duplicateKinds{};
+    std::array<unsigned,Builtins-KindCount> generation{};
+    int count=KindCount;
     bool bypass=false;
     float ratio=3,attack=5,release=130;
     float gateHold=120,gateRelease=110,limitRelease=70,expandRatio=2,echoDelay=145,echoFeedback=20;
@@ -38,13 +44,27 @@ struct Config {
         for (int i=0;i<10;++i) bands[i]={freq[i],0,1.1f};
         for (int i=0;i<Max;++i) {
             order[i]=i;
-            if (i<Builtins) { value[i]=ranges[i].initial; enabled[i]=i!=Tail && i!=Agc && i<TrimGain; }
+            if (i<KindCount) { value[i]=ranges[i].initial; enabled[i]=i!=Tail && i!=Agc && i<TrimGain; }
         }
-        order[Limit]=TrimGain;order[TrimGain]=Expander;order[Expander]=RoomEcho;for(int i=RoomEcho;i<Builtins-1;++i)order[i]=i+1;
-        order[Builtins-1]=Limit;
+        order[Limit]=TrimGain;order[TrimGain]=Expander;order[Expander]=RoomEcho;for(int i=RoomEcho;i<KindCount-1;++i)order[i]=i+1;
+        order[KindCount-1]=Limit;
+        duplicateKinds.fill(-1);
     }
     int index(int id) const {
         for(int i=0;i<count;++i) if(order[i]==id) return i;
+        return -1;
+    }
+    int kind(int id) const noexcept {return id<KindCount?id:id<Builtins?duplicateKinds[id-KindCount]:-1;}
+    int duplicate(int id) {
+        if(id<0||id>=Builtins||index(id)<0||count>=Max)return -1;
+        const int k=kind(id);if(k<0||k>=KindCount||k==Denoise||k==Speex)return -1;
+        for(int d=KindCount;d<Builtins;++d)if(index(d)<0){
+            duplicateKinds[d-KindCount]=k;++generation[d-KindCount];
+            value[d]=value[id];enabled[d]=enabled[id];
+            const int after=index(id)+1;
+            for(int n=count;n>after;--n)order[n]=order[n-1];
+            order[after]=d;++count;return d;
+        }
         return -1;
     }
     bool active(int id) const {return !bypass && index(id)>=0 && enabled[id];}
@@ -105,7 +125,11 @@ inline bool valid(const Config& c) {
         if(id<0 || id>=Max || seen[id]) return false;
         seen[id]=true;
     }
-    for (int i=0;i<Builtins;++i) if(!within(c.value[i],ranges[i].lo,ranges[i].hi)) return false;
+    for(int i=0;i<Builtins;++i) {
+        int k=c.kind(i);
+        if(i>=KindCount&& !seen[i])continue;
+        if(k<0||k>=KindCount||(i>=KindCount&&(k==Denoise||k==Speex))||!within(c.value[i],ranges[k].lo,ranges[k].hi))return false;
+    }
     for(auto b:c.bands) if(!within(b.hz,20,20000)||!within(b.gain,-15,15)||!within(b.q,.2f,12)) return false;
     return true;
 }
@@ -169,9 +193,16 @@ public:
         }
     }
 };
-class Engine {
-    std::unique_ptr<DenoiseState,decltype(&rnnoise_destroy)> noise{rnnoise_create(nullptr),rnnoise_destroy};
+class Kernel {
+    std::unique_ptr<DenoiseState,decltype(&rnnoise_destroy)> noise{nullptr,rnnoise_destroy};
+    std::unique_ptr<SpeexPreprocessState,decltype(&speex_preprocess_state_destroy)> speex{nullptr,speex_preprocess_state_destroy};
+    std::array<spx_int16_t,N> speexFrame{};
+    int speexDb=0;
     std::array<Biquad,10> eq{};
+    std::array<Biquad,3> eq3{};
+    float essLow=0,essEnv=0,essGain=1,robotPhase=0;
+    std::array<float,4096> reverb{};
+    unsigned reverbHead=0;bool reverbActive=false;
     Biquad high,hum,notch;
     VoiceChanger voice;
     float optoGain=1,lift=1;
@@ -211,21 +242,75 @@ class Engine {
         prev=temp.back();
     }
 public:
-    Engine(){ if(!noise||rnnoise_get_frame_size()!=N) throw std::runtime_error("RNNoise gagal dimuat"); }
-    template<typename Host>
-    void run(const Config& c, Block& b, Host&& vst) noexcept {
-        for(auto& x:b) x=sane(x);
+    explicit Kernel(bool suppression=true){
+        if(!suppression)return;
+        noise.reset(rnnoise_create(nullptr));speex.reset(speex_preprocess_state_init(N,rate));
+        if(!noise||!speex||rnnoise_get_frame_size()!=N)throw std::runtime_error("Noise processor initialization failed");
+        int off=0,on=1;
+        speex_preprocess_ctl(speex.get(),SPEEX_PREPROCESS_SET_DENOISE,&on);
+        speex_preprocess_ctl(speex.get(),SPEEX_PREPROCESS_SET_AGC,&off);
+        speex_preprocess_ctl(speex.get(),SPEEX_PREPROCESS_SET_DEREVERB,&off);
+    }
+    void reset() noexcept {
+        eq={};eq3={};high=hum=notch=Biquad{};voice.reset();optoGain=lift=1;
+        pos=0;prev=thresholdEnv=open=compEnv=tail=0;gain=smooth=lim=expanded=1;
+        hasWet=false;gateRemaining=delayHead=delayCount=0;
+        essLow=essEnv=robotPhase=0;essGain=1;reverbActive=false;
+    }
+    void prepare(const Config& c) noexcept {
         if(!c.active(VoicePitch))voice.reset();
         if(!c.active(Optical))optoGain=1;
         if(!c.active(Upward))lift=1;
         if(!c.active(Notch))notch=Biquad{};
         if(!c.active(Denoise)||c.value[Denoise]==0) hasWet=false;
         if(!c.active(RoomEcho))delayCount=0;
-        if(c.bypass){for(auto& x:b)x=std::clamp(x,-1.f,1.f);return;}
-        for(int n=0;n<c.count;++n) {
-            const int id=c.order[n]; if(!c.enabled[id]) continue;
-            float v=c.value[id];
+        if(!c.active(DeEss)){essLow=essEnv=0;essGain=1;}
+        if(!c.active(Robot))robotPhase=0;
+        if(!c.active(Reverb))reverbActive=false;
+    }
+    void process(int id,float v,const Config& c,Block& b) noexcept {
             switch(id) {
+                case Eq3:{
+                    const float hz[]={150,1000,6000};
+                    for(int k=0;k<3;++k){eq3[k].set(Eq,{hz[k],c.bands[k==0?2:k==1?5:8].gain,.65f});eq3[k].process(b);}
+                    const float g=linear(v);for(auto& x:b)x*=g;break;
+                }
+                case DeEss:{
+                    // Split near the sibilance region; attenuate only the high residual.
+                    const float cut=linear(-28),minimum=linear(v);
+                    for(auto& x:b){
+                        essLow+=.42f*(x-essLow);float hi=x-essLow;
+                        essEnv+=(std::abs(hi)-essEnv)*(std::abs(hi)>essEnv?.045f:.0012f);
+                        float target=std::clamp(cut/std::max(essEnv,1.e-6f),minimum,1.f);
+                        essGain+=(target-essGain)*(target<essGain?.05f:.0015f);x=essLow+hi*essGain;
+                    }break;
+                }
+                case Speex:{
+                    int db=int(v);if(db!=speexDb){speex_preprocess_ctl(speex.get(),SPEEX_PREPROCESS_SET_NOISE_SUPPRESS,&db);speexDb=db;}
+                    for(int i=0;i<N;++i)speexFrame[i]=spx_int16_t(std::lrint(std::clamp(b[i],-1.f,32767.f/32768)*32768));
+                    speex_preprocess_run(speex.get(),speexFrame.data());
+                    for(int i=0;i<N;++i)b[i]=float(speexFrame[i])/32768;break;
+                }
+                case Polarity:for(auto& x:b)x=-x;break;
+                case Robot: {
+                    const float step=float(2*pi*v/rate);
+                    for(auto& x:b){x*=std::sin(robotPhase);robotPhase+=step;if(robotPhase>=float(2*pi))robotPhase-=float(2*pi);}
+                    break;
+                }
+                case Reverb:{
+                    // Four diffuse feedback taps. Wet amount is capped to preserve intelligibility.
+                    if(!reverbActive){reverb.fill(0);reverbHead=0;reverbActive=true;}
+                    const float wet=v*.01f;
+                    for(auto& x:b){float a=reverb[(reverbHead-1499u)&4095u],z=reverb[(reverbHead-2377u)&4095u];
+                        float y=reverb[(reverbHead-3319u)&4095u],w=reverb[(reverbHead-3917u)&4095u];
+                        float r=(a+z+y+w)*.25f;reverb[reverbHead]=sane(x+.53f*r);
+                        x=x*(1-wet)+r*wet;reverbHead=(reverbHead+1)&4095u;}
+                    break;
+                }
+                case Saturate:{
+                    const float drive=1+v*.08f;
+                    for(auto& x:b){float z=x*drive;x=z/(1+std::abs(z));}break;
+                }
                 case Notch:notch.set(Hum,{v,0,26});notch.process(b);break;
                 case VoicePitch:voice.process(b,v);break;
                 case Optical:{
@@ -313,11 +398,37 @@ public:
                     }
                     break;
                 }
-                default: vst(id-Builtins,b);break;
+                default:break;
             }
-            for(auto& x:b) x=sane(x);
+    }
+};
+class Engine {
+    Kernel primary;
+    std::array<std::unique_ptr<Kernel>,Builtins-KindCount> extra{};
+    std::array<Config,Builtins-KindCount> isolated{};
+    std::array<unsigned,Builtins-KindCount> generations{};
+    std::array<int,Builtins-KindCount> kinds{-1,-1,-1};
+public:
+    Engine(){for(auto& p:extra)p=std::make_unique<Kernel>(false);}
+    template<typename Host>
+    void run(const Config& c,Block& b,Host&& vst) noexcept {
+        for(auto& x:b)x=sane(x);
+        primary.prepare(c);
+        for(int i=KindCount;i<Builtins;++i){
+            const int slot=i-KindCount;auto& one=isolated[slot];int k=c.kind(i);
+            if(k!=kinds[slot]||c.generation[slot]!=generations[slot]){extra[slot]->reset();kinds[slot]=k;generations[slot]=c.generation[slot];}
+            one=c;one.count=0;
+            if(k>=0&&k<KindCount&&c.active(i)){one.count=1;one.order[0]=k;one.value[k]=c.value[i];one.enabled[k]=true;}
+            extra[i-KindCount]->prepare(one);
         }
-        for(auto& x:b) x=std::clamp(x,-1.f,1.f);
+        if(!c.bypass)for(int n=0;n<c.count;++n){
+            const int id=c.order[n];if(!c.enabled[id])continue;
+            if(id<KindCount)primary.process(id,c.value[id],c,b);
+            else if(id<Builtins){int k=c.kind(id);if(k>=0&&k<KindCount)extra[id-KindCount]->process(k,c.value[id],isolated[id-KindCount],b);}
+            else vst(id-Builtins,b);
+            for(auto& x:b)x=sane(x);
+        }
+        for(auto& x:b)x=std::clamp(x,-1.f,1.f);
     }
     void run(const Config& c,Block& b) noexcept {run(c,b,[](int,Block&){});}
 };

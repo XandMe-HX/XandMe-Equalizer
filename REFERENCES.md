@@ -43,3 +43,7 @@ Versi build dikunci di CMake. Tautan berikut diperiksa saat penyusunan proyek.
 - [Microsoft: WASAPI Loopback Recording](https://learn.microsoft.com/en-gb/windows/win32/coreaudio/loopback-recording): render loopback captures playback, not microphone isolation. Not used as the microphone input.
 
 - [OBS 33.0.3 obs-filters source](https://github.com/obsproject/obs-studio/tree/33.0.3/plugins/obs-filters): optional native Speex and RNNoise from noise-suppress-filter.c, upward compressor from expander-filter.c, gate from noise-gate-filter.c, polarity from invert-audio-polarity.c, three-band EQ from eq-filter.c. Controller passes settings to native registered filter IDs; no OBS internal DSP copied into XandMe.
+
+## Cloud 0.6.0
+- SpeexDSP 1.2.1: https://github.com/xiph/speexdsp/tree/1b28a0f61bc31162979e1f26f3981fc3637095c8 (BSD-style COPYING packaged). Uses the Xiph preprocessor API, not copied OBS glue or an exact OBS DSP implementation.
+- OBS noise suppression guide: https://obsproject.com/kb/noise-suppression-filter

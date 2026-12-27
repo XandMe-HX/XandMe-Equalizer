@@ -169,6 +169,7 @@ inline int visualCheck(File path) {
     a.period=N;a.fill=0;a.carryMode=false;
     // Measure only sample delay through the internal DSP with all effects enabled.
     a.cfg.bypass=false;a.cfg.enabled.fill(true);
+    for(int i=Eq3;i<Max;++i)a.cfg.enabled[i]=false; // Same conventional chain as 0.5; creative effects tested separately.
     // RNNoise suppresses stationary broadband noise. Excite it with gliding voiced harmonics.
     // Measure the fully wet chain and its aligned parallel path independently, after warm-up.
     String results="English controls and performance mode, raw/filtered routing, redo, 12 snapshots, chart invalidation, both themes, alpha mask, OBS filters, route rejection, session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";

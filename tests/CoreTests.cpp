@@ -130,6 +130,13 @@ int main(int argc,char** argv) try {
     Pipe<int,4> fifo; int x;
     check(!fifo.pop(x)&&fifo.push(1)&&fifo.push(2)&&fifo.push(3)&&!fifo.push(4),"queue bounds");
     check(fifo.pop(x)&&x==1&&fifo.push(4)&&fifo.pop(x)&&x==2,"queue wraps");
+    c=alone(TrimGain);c.value[TrimGain]=3;
+    int d=c.duplicate(TrimGain);check(d>=KindCount&&valid(c),"duplicate instance valid");
+    c.value[d]=6;check(std::abs(response(c,1000)-9)<.05,"duplicate independent gain values");
+    c=alone(Polarity);b.fill(.25f);e.run(c,b);check(b[0]==-.25f,"polarity inversion");
+    c=alone(Saturate);b.fill(.9f);e.run(c,b);check(std::isfinite(b[0])&&b[0]<1,"bounded saturation");
+    c=alone(Speex);check(std::isfinite(response(c,1000,.03f,2)),"SpeexDSP finite output");
+    c=alone(DeEss);c.value[DeEss]=-18;check(response(c,6500,.7f)<-2,"de-esser high frequency reduction");
     check(soak(5,false)==0,"all filters, finite, no C++ new");
     return 0;
 } catch (const std::exception& ex){ std::cerr<<"FAILED: "<<ex.what()<<'\n';return 1; }

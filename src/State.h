@@ -15,7 +15,7 @@ struct Session {
     bool guided=false,light=false,pet=true,clicks=false;
     String encode(bool local) const {
         XmlElement root("XANDME");
-        root.setAttribute("schema",3);
+        root.setAttribute("schema",4);
         root.setAttribute("holdMs",cfg.gateHold);root.setAttribute("closeMs",cfg.gateRelease);
         root.setAttribute("limitMs",cfg.limitRelease);root.setAttribute("expand",cfg.expandRatio);
         root.setAttribute("delayMs",cfg.echoDelay);root.setAttribute("feedback",cfg.echoFeedback);
@@ -38,7 +38,7 @@ struct Session {
             int id=cfg.order[i];
             auto* e=root.createNewChildElement("F");
             if(labels[id].isNotEmpty())e->setAttribute("label",labels[id]);
-            e->setAttribute("id",id);e->setAttribute("active",int(cfg.enabled[id]));
+            e->setAttribute("id",id);if(id>=KindCount&&id<Builtins)e->setAttribute("kind",cfg.kind(id));e->setAttribute("active",int(cfg.enabled[id]));
             e->setAttribute("v",cfg.value[id]);
             if(id>=Builtins){
                 const auto& s=saved[id-Builtins];
@@ -54,7 +54,8 @@ struct Session {
         if(!root||!root->hasTagName("XANDME"))return false;
         bool legacy=root->getStringAttribute("schema")=="1";
         bool v2=root->getStringAttribute("schema")=="2";
-        if(!legacy&&!v2&&root->getStringAttribute("schema")!="3")return false;
+        bool v3=root->getStringAttribute("schema")=="3";
+        if(!legacy&&!v2&&!v3&&root->getStringAttribute("schema")!="4")return false;
         Session next;next.bypassKey=bypassKey;next.monitorVolume=monitorVolume;next.closeToTray=closeToTray;next.monitorKey=monitorKey;next.findKey=findKey;next.english=english;next.motion=motion;next.rawMonitor=rawMonitor;next.followSystem=followSystem;next.pet=pet;next.clicks=clicks;
         if(local){
             next.bypassKey=root->getIntAttribute("bypassKey",'B');if(next.bypassKey<'A'||next.bypassKey>'Z')next.bypassKey='B';
@@ -91,6 +92,8 @@ struct Session {
                 if(id<0||id>=Max||e->getStringAttribute("id")!=String(id))return false;
                 if(legacy&&id>=10){if(id>=10+plugins)return false;id+=Builtins-10;}
                 else if(v2&&id>=13){if(id>=13+plugins)return false;id+=Builtins-13;}
+                else if(v3&&id>=17){if(id>=17+plugins)return false;id+=Builtins-17;}
+                if(id>=KindCount&&id<Builtins){c.duplicateKinds[id-KindCount]=e->getIntAttribute("kind",-1);++c.generation[id-KindCount];}
                 next.labels[id]=e->getStringAttribute("label").removeCharacters("\r\n\t").trim().substring(0,32);
                 c.order[c.count++]=id;c.enabled[id]=e->getBoolAttribute("active");c.value[id]=number(*e,"v");
                 if(id>=Builtins){
@@ -126,8 +129,11 @@ inline bool stateChecks(){
     if(!b.decode(a.encode(true),true)||b.micId!="private endpoint"||b.bypassKey!='H'||b.monitorVolume!=87||!b.closeToTray||b.monitorKey!='L'||b.findKey!='F'||b.labels[Eq]!="Studio"||!b.english||!b.rawMonitor||b.motion!=2||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180)return false;
     Session old;
     old.cfg.count=1;old.cfg.order[0]=Builtins;old.saved[0]=a.saved[0];
-    auto xml=old.encode(false).replace("schema=\"3\"","schema=\"2\"").replace("id=\"17\"","id=\"13\"");
+    auto xml=old.encode(false).replace("schema=\"4\"","schema=\"2\"").replace("id=\""+String(Builtins)+"\"","id=\"13\"");
     if(!b.decode(xml,false)||b.cfg.order[0]!=Builtins||b.saved[0].uid!="Plugin-test")return false;
+    old.cfg=Config{};old.cfg.value[TrimGain]=3;
+    const int dup=old.cfg.duplicate(TrimGain);old.cfg.value[dup]=6;
+    if(!b.decode(old.encode(false),false)||b.cfg.kind(dup)!=TrimGain||b.cfg.value[dup]!=6||b.cfg.value[TrimGain]!=3)return false;
     a.cfg.echoFeedback=90;if(b.decode(a.encode(true),true))return false;a.cfg.echoFeedback=20;
     return !b.decode("<!DOCTYPE foo><foo/>",false)&&!b.decode("<XANDME schema=\"1\"/>",false)
         &&!b.decode(a.encode(false).replace("4.5","NaN"),false);

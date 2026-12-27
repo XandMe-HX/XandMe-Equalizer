@@ -91,8 +91,10 @@ struct ObsPreset {
                 put(Expander,number("threshold",-40),"Expander");
                 cfg.expandRatio=std::clamp(number("ratio",2),1.f,8.f);
             }
-            else if(kind.startsWith("noise_suppress_filter")&&settings["method"].toString()!="speex")
-                put(Denoise,100,"RNNoise");
+            else if(kind.startsWith("noise_suppress_filter")){
+                if(settings["method"].toString()=="speex")put(Speex,number("suppress_level",-30),"SpeexDSP");
+                else put(Denoise,100,"RNNoise");
+            }else if(kind=="invert_polarity_filter")put(Polarity,100,"Invert polarity");
             else if(kind=="compressor_filter"){
                 if(cfg.index(Comp)>=0){skipped.add(uiText("Kompresor kedua","Second compressor"));continue;}
                 put(Comp,number("threshold",-18),uiText("Kompresor","Compressor"));

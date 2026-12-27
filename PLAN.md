@@ -83,3 +83,11 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Accelerated 1800 s DSP test and 30 s paced synthetic UI benchmark completed (not a hardware pass).
 - [x] Artifact ZIP and installer digests verified by extraction.
 - [ ] Main, Releases and user laptop unchanged; no stable declaration. Resume from this branch, not a new project.
+
+## 0.6.0 — cloud-only revision
+- [x] Carry forward 0.5.0 candidate on an isolated branch; no changes to installed laptop.
+- [x] Implement additional DSP stages, pinned SpeexDSP, bounded independent filter instances, schema migration and targeted regression tests.
+- [ ] Build and test Windows in GitHub Actions, package only if checks pass.
+- [ ] Improve the settings workspace; verify DPI and control paths.
+- [ ] Run paced synthetic 30-minute stress independently of desktop build.
+- [ ] Hardware acceptance later: physical mic/headphones, VB-CABLE, actual OBS/ReaPlugs, feedback/latency, manual listening.

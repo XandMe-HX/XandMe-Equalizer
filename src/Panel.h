@@ -387,7 +387,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     }
     void addFilter(){
         PopupMenu menu;
-        for(int i=0;i<Builtins;++i)menu.addItem(i+1,filterLabel(i),cfg.index(i)<0,cfg.index(i)>=0);
+        for(int i=0;i<KindCount;++i)menu.addItem(i+1,filterLabel(i),cfg.index(i)<0,cfg.index(i)>=0);
         menu.addSeparator();menu.addItem(30,uiText("Plugin VST3...","VST3 plugin..."));
         menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&add),[p=self()](int id){
             if(!p||!id)return;
@@ -417,6 +417,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             };
             m.addSectionHeader(row->on.getButtonText());
             m.addItem(6,uiText("Ubah nama","Rename"),true,false,glyph(9));
+            m.addItem(7,uiText("Duplikat","Duplicate"),id<Builtins&&cfg.count<Max&&cfg.kind(id)!=Denoise&&cfg.kind(id)!=Speex,false,glyph(9));
             m.addItem(1,cfg.enabled[id]?uiText("Nonaktifkan","Disable"):uiText("Aktifkan","Enable"),row->on.isEnabled(),cfg.enabled[id],glyph(10));
             m.addItem(2,id<Builtins?uiText("Atur ulang nilai","Reset value"):uiText("Buka editor","Open editor"),true,false,glyph(11));
             m.addSeparator();m.addItem(3,uiText("Naikkan","Move up"),row->up.isEnabled(),false,glyph(0));m.addItem(4,uiText("Turunkan","Move down"),row->down.isEnabled(),false,glyph(1));
@@ -427,11 +428,16 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 if(action==1)r.on.triggerClick();
                 if(action==2){
                     if(id>=Builtins)r.editor.triggerClick();
-                    else{p->remember();p->cfg.value[id]=ranges[id].initial;p->refresh();p->adjust();}
+                    else{p->remember();p->cfg.value[id]=ranges[p->cfg.kind(id)].initial;p->refresh();p->adjust();}
                 }
                 if(action==3||action==4)p->list.shift(id,action==3?-1:1);
                 if(action==5)p->removeFilter(id);
                 if(action==6)p->renameFilter(id);
+                if(action==7){
+                    p->remember();int d=p->cfg.duplicate(id);
+                    if(d>=0){p->session.labels[d]=(r.on.getButtonText()+" 2").substring(0,32);p->refresh();p->adjust();}
+                    else p->say(uiText("Slot duplikat penuh (3)","Duplicate slots full (3)"),true);
+                }
             });return;
         }
         if(session.clicks&&audio.listen.enabled&&(dynamic_cast<Button*>(e.originalComponent)||dynamic_cast<Slider*>(e.originalComponent)))audio.listen.tick=true;
@@ -444,7 +450,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(!p||!id)return;
             if(id==2){p->openObs();return;}
             auto script=executable().getSiblingFile("XandMe-OBS.lua");
-            if(!script.existsAsFile()){p->say(uiText("Skrip pendamping tidak ditemukan. Gunakan pemasang versi 0.5.0.","Companion script missing. Reinstall this version."),true);return;}
+            if(!script.existsAsFile()){p->say(uiText("Skrip pendamping tidak ditemukan. Gunakan pemasang versi 0.6.0.","Companion script missing. Reinstall this version."),true);return;}
             script.revealToUser();
             AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Rantai asli OBS","Native OBS chain"),
                 String(uiText("Di OBS, buka Alat > Skrip > + dan pilih XandMe-OBS.lua dari folder yang terbuka.\n\n","In OBS choose Tools > Scripts > + and select XandMe-OBS.lua from the folder shown.\n\n"))
