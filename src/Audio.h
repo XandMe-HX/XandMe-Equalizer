@@ -2,6 +2,7 @@
 #include "Plugins.h"
 #include "Pipe.h"
 #include <chrono>
+namespace juce { String xandmeWasapiEndpoint(AudioIODeviceType*,const String&,bool,bool); }
 namespace xm {
 struct Clip {
     enum State{Idle,Begin,Recording,End,Ready,PlayA,PlayB};
@@ -203,7 +204,8 @@ struct Stream final : AudioIODeviceCallback {
     }
     String openMonitor() {
         if(!type||!monitorName(headphones)||headphones==cable)return uiText("Pilih headphone untuk mendengar tes","Select headphones to hear the test");
-        if(monitor&&monitor->isPlaying()&&monitor->getName()==headphones)return {};
+        if(monitor&&monitor->isPlaying()&&monitor->getName()==headphones
+           &&type->getIndexOfDevice(monitor.get(),false)==type->getDeviceNames(false).indexOf(headphones))return {};
         closeDevice(monitor);
         monitor.reset(type->createDevice(headphones,{}));
         if(!monitor)return uiText("Perangkat monitor tidak ada","Monitor device unavailable");

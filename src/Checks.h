@@ -26,6 +26,30 @@ inline int visualCheck(File path) {
     }
     auto p=std::make_unique<Panel>(true);
     auto& ui=*p;
+    // Verify the exact name/ID bridge on whatever active endpoints the runner exposes.
+    // No hardware endpoint is opened, and an empty runner list is not a hotplug pass.
+    if(juce::xandmeWasapiEndpoint(nullptr,"missing",true,false).isNotEmpty())return 85;
+    int enumeratedEndpoints=0;
+    if(ui.audio.type){
+        ui.audio.type->scanForDevices();
+        for(bool input:{true,false})for(auto name:ui.audio.type->getDeviceNames(input)){
+            auto id=ui.endpointId(name,input);
+            if(id.isEmpty()||ui.endpointName(id,input)!=name)return 86;
+            ++enumeratedEndpoints;
+        }
+    }
+    const auto folder=File::getSpecialLocation(File::tempDirectory).getChildFile("XandMe-preset-"+Uuid().toString());
+    if(!folder.createDirectory().wasOk())return 87;
+    auto saved=folder.getChildFile("Fixture.xmeq");
+    Session custom;custom.cfg=preset(4);
+    const bool wrote=custom.save(saved,false);
+    ui.reloadPresets(saved,folder);
+    const bool listed=ui.left.presets.getSelectedId()==100&&ui.left.presets.getItemText(11)=="Fixture";
+    const bool read=wrote&&ui.loadPreset(saved,100)&&ui.cfg.value[TrimGain]==9.f;
+    saved.deleteFile();folder.deleteFile();ui.reloadPresets({},folder);
+    if(!wrote||!listed||!read)return 88;
+    // Drop fixture history so the rest of the test starts from the original preset.
+    ui.history.clear();ui.redoStack.clear();ui.cfg=preset(4);ui.refresh();
     for(bool light:{true,false})for(int w:{1366,1920})for(int percent:{100,125,150}){
         ui.setTheme(light);
         int h=w==1366?768:1080;
@@ -143,6 +167,7 @@ inline int visualCheck(File path) {
     // RNNoise suppresses stationary broadband noise. Excite it with gliding voiced harmonics.
     // Measure the fully wet chain and its aligned parallel path independently, after warm-up.
     String results="English controls and performance mode, raw/filtered routing, redo, 12 snapshots, chart invalidation, both themes, alpha mask, OBS filters, route rejection, session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
+    results+="Endpoint ID mapping round trips: "+String(enumeratedEndpoints)+" active endpoints (no physical reconnect test); custom preset saved, listed, loaded and removed test fixture.\n";
     results+="44.1 kHz, 448 frames: bypass adapter round trip ms="+String(bridgeMs,3)+" blocks="+String(int(a.blocks.load()))+"\n";
     bool ok=true;
     for(float mix:{100.f,50.f}){

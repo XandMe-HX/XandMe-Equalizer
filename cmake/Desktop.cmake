@@ -2,6 +2,9 @@ FetchContent_Declare(juce
     URL https://github.com/juce-framework/JUCE/archive/2cdfca8feb300fb424002ba2c2751569e5bacb64.tar.gz
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(juce)
+if(WIN32)
+    include(cmake/WASAPIEndpoint.cmake)
+endif()
 configure_file("${juce_SOURCE_DIR}/LICENSE.md" "${CMAKE_BINARY_DIR}/JUCE.md" COPYONLY)
 configure_file("${juce_SOURCE_DIR}/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt"
                "${CMAKE_BINARY_DIR}/Steinberg.txt" COPYONLY)

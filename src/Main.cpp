@@ -12,8 +12,12 @@ public:
         centreWithSize(std::min(1180,area.getWidth()-24),std::min(770,area.getHeight()-44));
         panel->hide=[this]{conceal();};
         panel->exit=[]{JUCEApplication::quit();};
-        panel->keyOK=registerKey([this]{panel->toggle();});
-        if(!panel->keyOK)panel->say(uiText("Ctrl+Alt+B sedang dipakai aplikasi lain. Gunakan tombol Bypass.","Ctrl+Alt+B in use. Use the Bypass button."),true);
+        panel->keyOK=registerKey([this]{panel->toggle();},unsigned(panel->session.bypassKey));
+        panel->bindBypass=[this](int key){
+            if(registerKey([this]{panel->toggle();},unsigned(key))){panel->keyOK=true;return true;}
+            panel->keyOK=registerKey([this]{panel->toggle();},unsigned(panel->session.bypassKey));return false;
+        };
+        if(!panel->keyOK)panel->say(uiText("Pintasan bypass sedang dipakai. Gunakan tombol Bypass.","Bypass shortcut in use. Use the Bypass button."),true);
     }
     void conceal(){panel->audio.visible=false;setVisible(false);}
     void restore(){setMinimised(false);panel->audio.visible=true;setVisible(true);toFront(true);panel->activity();}
@@ -46,6 +50,7 @@ class Application final : public JUCEApplication {
     std::unique_ptr<Window> window;
     std::unique_ptr<Tray> tray;
     std::unique_ptr<Measurement> bench;
+    bool ownsMarker=false;
 public:
     const String getApplicationName() override {return "XandMe Equalizer";}
     const String getApplicationVersion() override {return "0.5.0";}
@@ -71,8 +76,12 @@ public:
             setApplicationReturnValue(visualCheck(File(args[1].unquoted())));quit();return;
         }
         if(!firstProcess()){quit();return;}
+        auto marker=home().getChildFile("running.marker");
+        const bool interrupted=marker.existsAsFile();
+        ownsMarker=marker.replaceWithText("0.5.0 session active\n");
         {Session preferences;if(preferences.load(Session::settings(),true))englishUI=preferences.english;}
         window=std::make_unique<Window>();tray=std::make_unique<Tray>(*window);
+        if(interrupted)window->panel->say(uiText("Sesi sebelumnya berakhir tanpa penutupan normal. Audio belum dinyalakan.","Previous session did not close normally. Audio has not started."),true);
         if(args.contains("--tray"))window->conceal();
         else{
             window->restore();
@@ -81,7 +90,9 @@ public:
     }
     void systemRequestedQuit() override {if(window)quit();else if(bench)bench->closeButtonPressed();else quit();}
     void shutdown() override {
-        cleanup();bench.reset();tray.reset();window.reset();LookAndFeel::setDefaultLookAndFeel(nullptr);
+        cleanup();bench.reset();tray.reset();window.reset();
+        if(ownsMarker)home().getChildFile("running.marker").deleteFile();
+        LookAndFeel::setDefaultLookAndFeel(nullptr);
     }
 };
 }

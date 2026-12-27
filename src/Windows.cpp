@@ -15,13 +15,16 @@ static LRESULT CALLBACK receive(HWND w,UINT m,WPARAM p,LPARAM l) {
     if(m==WM_HOTKEY&&p==724&&toggle){toggle();return 0;}
     return DefWindowProcW(w,m,p,l);
 }
-bool registerKey(std::function<void()> call) {
+bool registerKey(std::function<void()> call,unsigned key) {
     toggle=std::move(call);
+    if(sink)UnregisterHotKey(sink,724);
+    else {
     WNDCLASSW desc{};desc.lpfnWndProc=receive;desc.hInstance=GetModuleHandleW(nullptr);
     desc.lpszClassName=L"XandMeEQ.Key";
     RegisterClassW(&desc);
     sink=CreateWindowExW(0,desc.lpszClassName,L"",0,0,0,0,0,HWND_MESSAGE,nullptr,desc.hInstance,nullptr);
-    return sink&&RegisterHotKey(sink,724,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,'B');
+    }
+    return sink&&RegisterHotKey(sink,724,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,key);
 }
 bool firstProcess(){
     signalHandle=CreateEventW(nullptr,TRUE,FALSE,eventName);

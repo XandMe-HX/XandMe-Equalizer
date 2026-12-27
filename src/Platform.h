@@ -5,7 +5,7 @@ bool firstProcess();
 bool requestStop();
 bool stopping();
 void cleanup();
-bool registerKey(std::function<void()>);
+bool registerKey(std::function<void()>,unsigned key);
 bool autostart();
 bool setAutostart(bool enabled);
 double processCPU();

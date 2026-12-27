@@ -72,6 +72,30 @@ struct Theme final : LookAndFeel_V4 {
     }
     Font getTextButtonFont(TextButton&,int) override{return font(14.8f,true);}
     Font getComboBoxFont(ComboBox&) override{return font(15);}
+    Font getPopupMenuFont() override{return font(14.f);}
+    void drawPopupMenuBackground(Graphics& g,int w,int h)override{
+        g.fillAll(colour::rail);
+        glass(g,Rectangle<float>(0,0,float(w),float(h)).reduced(1),colour::rail,10);
+    }
+    void drawPopupMenuItem(Graphics& g,const Rectangle<int>& area,bool separator,bool active,bool highlighted,
+                           bool ticked,bool submenu,const String& text,const String& shortcut,
+                           const Drawable* icon,const Colour* overrideColour)override{
+        using namespace colour;
+        if(separator){g.setColour(line.withAlpha(.35f));g.drawHorizontalLine(area.getCentreY(),float(area.getX()+10),float(area.getRight()-10));return;}
+        auto row=area.reduced(5,2);
+        if(highlighted&&active){g.setColour(ink.withAlpha(.12f));g.fillRoundedRectangle(row.toFloat(),8);}
+        auto c=(overrideColour?*overrideColour:ink).withMultipliedAlpha(active?1.f:.38f);
+        auto iconArea=row.removeFromLeft(27).reduced(4);
+        if(icon)icon->drawWithin(g,iconArea.toFloat(),RectanglePlacement::centred,active?1.f:.35f);
+        else if(ticked)glyphs.paint(g,10,float(iconArea.getCentreX()),float(iconArea.getCentreY()),active?1.f:.35f);
+        if(submenu){auto arrow=row.removeFromRight(15);float x=float(arrow.getCentreX()),y=float(arrow.getCentreY());g.setColour(c);g.drawLine(x-2,y-4,x+2,y,1.5f);g.drawLine(x+2,y,x-2,y+4,1.5f);}
+        g.setFont(getPopupMenuFont());g.setColour(c);
+        if(shortcut.isNotEmpty()){
+            int width=std::min(juce::roundToInt(float(row.getWidth())*.45f),120);
+            auto keys=row.removeFromRight(width);g.setColour(muted.withMultipliedAlpha(active?1.f:.38f));g.drawFittedText(shortcut,keys,Justification::centredRight,1);g.setColour(c);
+        }
+        g.drawFittedText(text,row.reduced(3,0),Justification::centredLeft,1);
+    }
     void drawComboBox(Graphics& g,int w,int h,bool down,int,int,int,int,ComboBox& box)override{
         using namespace colour;
         glass(g,box.getLocalBounds().toFloat().reduced(1),down?field.interpolatedWith(ink,.09f):field,13,box.hasKeyboardFocus(true));
@@ -91,7 +115,7 @@ struct Theme final : LookAndFeel_V4 {
             }
             return;
         }
-        if(b.getComponentID().isNotEmpty()&&!hover&&!down&&!focus&&!b.getToggleState())return;
+        if(b.getComponentID().isNotEmpty()&&b.getComponentID()!="import"&&b.getComponentID()!="export"&&!hover&&!down&&!focus&&!b.getToggleState())return;
         auto fill=bg.interpolatedWith(b.getToggleState()||bg==ink?base:ink,down?.15f:hover?.08f:0.f);
         if(bg==ink||b.getToggleState()){
             g.setColour(fill);g.fillRoundedRectangle(down?r.reduced(2):r,16);
@@ -100,6 +124,11 @@ struct Theme final : LookAndFeel_V4 {
     }
     void drawButtonText(Graphics& g,TextButton& b,bool hover,bool down)override{
         auto id=b.getComponentID();
+        if(id=="import"||id=="export"){
+            glyphs.paint(g,id=="import"?13:14,13.f,b.getHeight()*.5f+(down?1:0),b.isEnabled()?.9f:.35f);
+            g.setColour(colour::ink.withMultipliedAlpha(b.isEnabled()?1.f:.35f));g.setFont(font(13,true));
+            g.drawFittedText(b.getButtonText(),25,0,b.getWidth()-29,b.getHeight(),Justification::centred,1);return;
+        }
         if(id=="up"||id=="down"||id=="del"){
             glyphs.paint(g,id=="up"?0:id=="down"?1:2,b.getWidth()*.5f,b.getHeight()*.5f+(down?1:0),b.isEnabled()?(hover?1.f:.76f):.25f);
             return;

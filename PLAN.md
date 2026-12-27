@@ -68,6 +68,7 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Audit 0.4.0 source and existing CI. Capture and monitor currently use name-based JUCE WASAPI, no direct physical mic substitution.
 - [x] Candidate patch: persistent 0–100 monitor volume, explicit monitor intent across stream restarts, safe consumer queue flush/mute, reconnect selected monitor, record cancellation, defensive DSP start and rate checks, OBS source selection, optional close to tray, zero RNNoise mix bypass and bounded global bypass.
 - [ ] Windows CI regression build and installer, collect results. Hardware checks unavailable.
-- [ ] Stable endpoint ID binding: do not infer identities from duplicate friendly names. Investigate JUCE endpoint mapping or separate tested native adapter.
+- [x] Second candidate: exact endpoint ID from pinned JUCE WASAPI mapping, local-only persistence (no fallback to another same-name endpoint), custom user-owned preset folder/list, configurable Ctrl+Alt+A–Z bypass, interrupted-session marker, compact rounded context menus and extra Lucide icons. Needs Windows CI verification and actual hardware hotplug.
+- [ ] Verify ordinary endpoint IDs after driver/OS upgrades; Windows 24H2 stable property not yet integrated.
 - [ ] Native OBS DSP integration/licensing, VST2 (OBS host route retained), custom preset management, hotkeys, advanced UI and voice changer.
 - [ ] Full physical mic-to-consumer latency, headphones/USB hotplug, 30-minute hardware soak, leak isolation, CPU/RAM and installation on user PC. Keep main unchanged.

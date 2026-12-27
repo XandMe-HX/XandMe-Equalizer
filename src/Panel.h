@@ -23,6 +23,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     TooltipWindow tips{this,550};
     std::deque<Session> history,redoStack;
     String monitorEndpoint;
+    std::vector<File> customPresets;
     void setRawMonitor(bool raw){
         session.rawMonitor=raw;audio.listen.rawMonitor=raw;audio.listen.flush=true;
         left.source.setButtonText(raw?uiText("Asli","Raw"):uiText("Hasil","Filtered"));
@@ -37,6 +38,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     unsigned meterTick=0;
     unsigned checkpoint=0;
     std::function<void()> hide,exit;
+    std::function<bool(int)> bindBypass;
     Component::SafePointer<Panel> self(){return this;}
     explicit Panel(bool test=false):preview(test) {
         bool restored=!test&&session.load(Session::settings(),true);
@@ -73,7 +75,9 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         };
         status.setFont(font(14));status.setJustificationType(Justification::centredLeft);
         left.presets.onChange=[this]{
-            int p=left.presets.getSelectedItemIndex();if(p<0)return;
+            int selected=left.presets.getSelectedId();
+            if(selected>=100){int index=selected-100;if(index<int(customPresets.size()))loadPreset(customPresets[index],selected);return;}
+            int p=left.presets.getSelectedItemIndex();if(p<0||p>=11)return;
             remember();Config next=preset(p);
             for(int n=0;n<cfg.count;++n){
                 int id=cfg.order[n];if(id<Builtins)continue;
@@ -86,6 +90,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         left.source.onClick=[this]{setRawMonitor(!session.rawMonitor);};
         left.phones.onChange=[this]{
             session.headphones=left.phones.getSelectedId()==1?String{}:left.phones.getText();
+            session.headphonesId=endpointId(session.headphones,false);
             audio.listen.enabled=false;audio.listen.flush=true;
             Stream::closeDevice(audio.monitor);audio.listen.error=false;
             if(audio.clip.state>=Clip::PlayA)audio.clip.state=Clip::Ready;
@@ -94,9 +99,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             else say(uiText("Output monitor dipilih. Aktifkan Dengar untuk memulai.","Monitor device selected. Turn on Listen to begin."));
             activity();
         };
-        left.mic.onChange=left.output.onChange=[this]{
-            session.mic=left.mic.getText();session.cable=left.output.getSelectedId()>1?left.output.getText():String{};
-            reopen();
+        left.mic.onChange=[this]{
+            session.mic=left.mic.getText();session.micId=endpointId(session.mic,true);reopen();
+        };
+        left.output.onChange=[this]{
+            session.cable=left.output.getSelectedId()>1?left.output.getText():String{};
+            session.cableId=endpointId(session.cable,false);reopen();
         };
         left.route.onClick=[] {URL("https://vb-audio.com/Cable/").launchInDefaultBrowser();};
         start.onClick=[this]{session.guided=true;wantsAudio=!wantsAudio;if(!wantsAudio)wantsMonitor=false;reopen();};
@@ -117,13 +125,14 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         left.rec.onClick=[this]{auto state=audio.clip.state.load();if(state==Clip::Recording||state==Clip::Begin||ensureAudio())audio.clip.record();activity();};
         left.a.onClick=[this]{play(Clip::PlayA);};left.b.onClick=[this]{play(Clip::PlayB);};
         undo.onClick=[this]{undoLast();};
-        bypass.onClick=[this]{toggle();};bypass.setTooltip(uiText("Lewati seluruh rantai | Ctrl+Alt+B","Bypass all filters | Ctrl+Alt+B"));
+        bypass.onClick=[this]{toggle();};bypass.setTooltip(String(uiText("Lewati seluruh rantai | Ctrl+Alt+","Bypass all filters | Ctrl+Alt+"))+String::charToString(juce_wchar(session.bypassKey)));
         more.onClick=[this]{settings();};help.onClick=[this]{guide();};
         add.onClick=[this]{addFilter();};vst.onClick=[this]{pluginMenu();};
         motionChanged();setTheme(session.light);
         if(!test&&audio.type){audio.type->addListener(this);listChanged=true;}
         else {left.output.addItem(uiText("Tes lokal","Local test"),1);left.output.setSelectedId(1,dontSendNotification);}
         if(!restored)cfg=preset(4);
+        if(!test)reloadPresets();
         if(!hasVst()){
             auto current=session.encode(false);
             for(int i=0;i<11;++i){
@@ -178,10 +187,27 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             uiText("Mengerti","Got it"),this);
     }
     void audioDeviceListChanged()override{listChanged=true;}
+    String endpointId(const String& name,bool input)const{
+        return audio.type?juce::xandmeWasapiEndpoint(audio.type.get(),name,input,false):String{};
+    }
+    String endpointName(const String& id,bool input)const{
+        return audio.type?juce::xandmeWasapiEndpoint(audio.type.get(),id,input,true):String{};
+    }
+    String chosenName(const String& name,const String& id,bool input)const{
+        // With a persisted ID never silently select another device of the same name.
+        if(id.isNotEmpty())return endpointName(id,input);
+        return audio.type&&audio.type->getDeviceNames(input).contains(name)?name:String{};
+    }
+    void restoreEndpoint(String& name,String& id,bool input){
+        if(id.isNotEmpty()){
+            auto current=endpointName(id,input);
+            if(current.isNotEmpty())name=current;
+        }else if(name.isNotEmpty())id=endpointId(name,input);
+    }
     String resolveMonitor(){
         if(!audio.type)return {};
         auto names=audio.type->getDeviceNames(false);
-        int idx=session.headphones.isEmpty()?audio.type->getDefaultDeviceIndex(false):names.indexOf(session.headphones);
+        int idx=session.headphones.isEmpty()&&session.headphonesId.isEmpty()?audio.type->getDefaultDeviceIndex(false):names.indexOf(chosenName(session.headphones,session.headphonesId,false));
         return idx>=0&&idx<names.size()&&monitorName(names[idx])?names[idx]:String{};
     }
     void devices(){
@@ -191,34 +217,42 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         auto& l=left;l.mic.clear(dontSendNotification);l.output.clear(dontSendNotification);l.phones.clear(dontSendNotification);
         l.output.addItem(uiText("Tes lokal","Local test"),1);
         l.phones.addItem(uiText("Bawaan Windows","Windows default"),1);
-        if(!microphoneName(session.mic))session.mic.clear();
-        if(!cableName(session.cable))session.cable.clear();
+        restoreEndpoint(session.mic,session.micId,true);
+        restoreEndpoint(session.cable,session.cableId,false);
+        restoreEndpoint(session.headphones,session.headphonesId,false);
+        if(session.micId.isEmpty()&&!microphoneName(session.mic))session.mic.clear();
+        if(session.cableId.isEmpty()&&!cableName(session.cable))session.cable.clear();
         for(auto name:inputs)if(microphoneName(name))l.mic.addItem(name,l.mic.getNumItems()+1);
         for(auto name:outputs){
             if(cableName(name))l.output.addItem(name,l.output.getNumItems()+1);
             else if(monitorName(name))l.phones.addItem(name,l.phones.getNumItems()+1);
         }
-        if(session.mic.isEmpty()&&l.mic.getNumItems()>0)session.mic=l.mic.getItemText(0);
+        if(session.mic.isEmpty()&&session.micId.isEmpty()&&l.mic.getNumItems()>0){session.mic=l.mic.getItemText(0);session.micId=endpointId(session.mic,true);}
         // A new session starts locally. Only an explicit cable selection can send audio.
-        auto set=[](ComboBox& box,String name){
-            if(name.isEmpty())return;
-            for(int i=0;i<box.getNumItems();++i)if(box.getItemText(i)==name){box.setSelectedItemIndex(i,dontSendNotification);return;}
-            box.addItem(name,box.getNumItems()+1);box.setSelectedItemIndex(box.getNumItems()-1,dontSendNotification);
+        auto set=[this](ComboBox& box,const String& name,const String& id,bool input){
+            auto selected=chosenName(name,id,input);
+            for(int i=0;i<box.getNumItems();++i)if(selected.isNotEmpty()&&box.getItemText(i)==selected){box.setSelectedItemIndex(i,dontSendNotification);return;}
+            box.setSelectedId(0,dontSendNotification);
+            box.setTextWhenNothingSelected(name.isEmpty()?String(uiText("Pilih perangkat","Select device")):String(uiText("Terputus: ","Disconnected: "))+name);
         };
-        if(session.headphones.isEmpty())l.phones.setSelectedId(1,dontSendNotification);
         monitorEndpoint=resolveMonitor();
-        if(audio.monitor&&audio.headphones!=monitorEndpoint)audio.listen.error=true;
+        if(audio.monitor&&(audio.headphones!=monitorEndpoint||
+            audio.type->getIndexOfDevice(audio.monitor.get(),false)!=outputs.indexOf(monitorEndpoint)))audio.listen.error=true;
         l.phones.setTooltip(monitorEndpoint.isEmpty()?uiText("Pilih output fisik","Choose a physical output"):monitorEndpoint);
-        set(l.mic,session.mic);set(l.phones,session.headphones);
-        if(session.cable.isEmpty())l.output.setSelectedId(1,dontSendNotification);else set(l.output,session.cable);
+        set(l.mic,session.mic,session.micId,true);
+        if(session.headphones.isEmpty()&&session.headphonesId.isEmpty())l.phones.setSelectedId(1,dontSendNotification);else set(l.phones,session.headphones,session.headphonesId,false);
+        if(session.cable.isEmpty()&&session.cableId.isEmpty())l.output.setSelectedId(1,dontSendNotification);else set(l.output,session.cable,session.cableId,false);
         activity();
     }
     void reopen(){
-        audio.stop();pending=false;meterTick=0;audio.mic=session.mic;audio.cable=session.cable;audio.headphones=monitorEndpoint;
+        audio.stop();pending=false;meterTick=0;
+        audio.mic=chosenName(session.mic,session.micId,true);
+        audio.cable=chosenName(session.cable,session.cableId,false);
+        audio.headphones=monitorEndpoint;
         String error;
         if(wantsAudio){
             if(!audio.type||!audio.type->getDeviceNames(true).contains(audio.mic)||
-              (audio.cable.isNotEmpty()&&!audio.type->getDeviceNames(false).contains(audio.cable)))
+              ((session.cable.isNotEmpty()||session.cableId.isNotEmpty())&&audio.cable.isEmpty()))
                 error=uiText("Menunggu perangkat yang dipilih. Periksa sambungan atau pilih perangkat lain.","Waiting for the device. Check its connection or select another device.");
             else error=audio.start(cfg);
             if(error.isEmpty()&&wantsMonitor)error=activateMonitor();
@@ -381,9 +415,9 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 return {};
             };
             m.addSectionHeader(row->on.getButtonText());
-            m.addItem(6,uiText("Ubah nama","Rename"));
-            m.addItem(1,cfg.enabled[id]?uiText("Nonaktifkan","Disable"):uiText("Aktifkan","Enable"),row->on.isEnabled());
-            m.addItem(2,id<Builtins?uiText("Atur ulang nilai","Reset value"):uiText("Buka editor","Open editor"),true,false,glyph(4));
+            m.addItem(6,uiText("Ubah nama","Rename"),true,false,glyph(9));
+            m.addItem(1,cfg.enabled[id]?uiText("Nonaktifkan","Disable"):uiText("Aktifkan","Enable"),row->on.isEnabled(),cfg.enabled[id],glyph(10));
+            m.addItem(2,id<Builtins?uiText("Atur ulang nilai","Reset value"):uiText("Buka editor","Open editor"),true,false,glyph(11));
             m.addSeparator();m.addItem(3,uiText("Naikkan","Move up"),row->up.isEnabled(),false,glyph(0));m.addItem(4,uiText("Turunkan","Move down"),row->down.isEnabled(),false,glyph(1));
             m.addSeparator();m.addItem(5,uiText("Hapus filter","Remove filter"),true,false,glyph(2));
             m.showMenuAsync(PopupMenu::Options(),[p=self(),id](int action){
@@ -454,9 +488,49 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 if(!p->wantsAudio||p->audio.io)p->say(uiText("Filter OBS diterapkan. Periksa suara dengan tes A/B.","OBS settings applied. Check the A/B comparison."));
             }));
     }
+    static File presetDirectory(){
+        // User-owned files survive uninstall and are never stored inside AppData.
+        return File::getSpecialLocation(File::userDocumentsDirectory).getChildFile("XandMe Presets");
+    }
+    void reloadPresets(File selectedFile={},File folder=presetDirectory()){
+        int previous=left.presets.getSelectedId();
+        if(selectedFile==File{}&&previous>=100&&previous-100<int(customPresets.size()))selectedFile=customPresets[previous-100];
+        customPresets.clear();
+        if(folder.isDirectory())for(const auto& item:RangedDirectoryIterator(folder,false,"*.xmeq",File::findFiles)){
+            if(customPresets.size()>=128)break;
+            auto file=item.getFile();
+            if(file.getSize()>0&&file.getSize()<=12*1024*1024)customPresets.push_back(file);
+        }
+        std::sort(customPresets.begin(),customPresets.end(),[](const File& a,const File& b){return a.getFileName()<b.getFileName();});
+        left.presets.clear(dontSendNotification);
+        left.presets.addItemList(Left::factoryNames(),1);
+        if(!customPresets.empty())left.presets.addSectionHeading(uiText("Preset kustom","Custom presets"));
+        int selection=previous>0&&previous<=11?previous:0;
+        for(int i=0;i<int(customPresets.size());++i){
+            left.presets.addItem(customPresets[i].getFileNameWithoutExtension(),100+i);
+            if(customPresets[i]==selectedFile)selection=100+i;
+        }
+        left.presets.setSelectedId(selection,dontSendNotification);
+    }
+    bool loadPreset(const File& f,int selected=0){
+        Session next=session;
+        if(!next.load(f,false)){
+            left.presets.setSelectedId(0,dontSendNotification);
+            say(uiText("Format preset tidak valid. Pilih file .xmeq lain.","Invalid preset. Select another .xmeq file."),true);return false;
+        }
+        audio.stop();storePlugins();remember();
+        for(auto& slot:audio.rack.slots)slot.reset();
+        session=std::move(next);refresh();adjust();reopen();
+        left.presets.setSelectedId(selected,dontSendNotification);
+        say(hasVst()?uiText("Preset dibuka. Pilih ulang VST3 tepercaya untuk memulihkan setelannya.","Preset opened. Reselect trusted VST3 files to restore settings."):uiText("Preset dibuka | ","Preset opened | ")+f.getFileName());
+        return true;
+    }
     void filePreset(bool save) {
-        chooser=std::make_unique<FileChooser>(save?uiText("Ekspor preset","Export preset"):uiText("Impor preset","Import preset"),
-            File::getSpecialLocation(File::userDocumentsDirectory).getChildFile(save?"Suara.xmeq":""),"*.xmeq");
+        auto folder=presetDirectory();
+        if(save&&!folder.createDirectory().wasOk())folder=File::getSpecialLocation(File::userDocumentsDirectory);
+        if(!folder.isDirectory())folder=File::getSpecialLocation(File::userDocumentsDirectory);
+        chooser=std::make_unique<FileChooser>(save?uiText("Simpan atau ekspor preset","Save or export preset"):uiText("Impor preset","Import preset"),
+            save?folder.getChildFile("Suara.xmeq"):folder,"*.xmeq");
         int flags=FileBrowserComponent::canSelectFiles|(save?FileBrowserComponent::saveMode|FileBrowserComponent::warnAboutOverwriting:FileBrowserComponent::openMode);
         chooser->launchAsync(flags,[p=self(),save](const FileChooser& fc){
             auto f=fc.getResult();if(!p||f==File{})return;
@@ -467,15 +541,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 }
                 bool active=p->hasVst();
                 if(active){p->audio.stop();p->storePlugins();p->reopen();}
-                if(p->session.save(f,false))p->say(uiText("Preset tersimpan | ","Preset saved | ")+f.getFileName());
+                if(p->session.save(f,false)){
+                    p->reloadPresets(f);p->say(uiText("Preset tersimpan | ","Preset saved | ")+f.getFileName());
+                }
                 else p->say(uiText("Gagal menyimpan. Pilih folder dokumen pribadi.","Could not save. Choose your Documents folder."),true);
             }else{
-                Session next=p->session;
-                if(!next.load(f,false)){p->say(uiText("Format preset tidak valid. Pilih file .xmeq lain.","Invalid preset. Select another .xmeq file."),true);return;}
-                p->audio.stop();p->storePlugins();p->remember();
-                for(auto& slot:p->audio.rack.slots)slot.reset();
-                p->session=std::move(next);p->refresh();p->adjust();p->reopen();
-                p->say(p->hasVst()?uiText("Preset dibuka. Pilih ulang VST3 tepercaya untuk memulihkan setelannya.","Preset opened. Reselect trusted VST3 files to restore settings."):uiText("Preset dibuka | ","Preset opened | ")+f.getFileName());
+                if(p->loadPreset(f))p->reloadPresets(f);
             }
         });
     }
@@ -533,12 +604,16 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         m.addSubMenu(uiText("Animasi dan meter","Motion and meters"),speed);
         m.addItem(12,uiText("Ulangi   Ctrl+Y","Redo   Ctrl+Y"),!redoStack.empty());
         m.addItem(13,String(uiText("Cari filter   Ctrl+","Find filter   Ctrl+"))+String::charToString(juce_wchar(session.findKey)));
-        PopupMenu shortcuts,monitorKeys,findKeys;
+        PopupMenu shortcuts,monitorKeys,findKeys,bypassKeys;
         for(int i:{'M','L','J'})monitorKeys.addItem(8000+i,"Ctrl+"+String::charToString(juce_wchar(i)),true,i==session.monitorKey);
         for(int i:{'K','F','G'})findKeys.addItem(8100+i,"Ctrl+"+String::charToString(juce_wchar(i)),true,i==session.findKey);
+        for(int i='A';i<='Z';++i)bypassKeys.addItem(9000+i,"Ctrl+Alt+"+String::charToString(juce_wchar(i)),true,i==session.bypassKey);
+        shortcuts.addSubMenu("Bypass",bypassKeys);
         shortcuts.addSubMenu(uiText("Dengar","Listen"),monitorKeys);shortcuts.addSubMenu(uiText("Cari filter","Find filter"),findKeys);
         m.addSubMenu(uiText("Pintasan","Shortcuts"),shortcuts);
         m.addItem(16,uiText("Tutup ke tray (X)","Close to tray (X)"),true,session.closeToTray);
+        m.addItem(17,uiText("Buka folder preset kustom","Open custom preset folder"));
+        m.addItem(18,uiText("Segarkan daftar preset","Refresh preset list"));
         m.addItem(6,uiText("Kucing di meter suara","Meter cat"),true,session.pet);
         m.addItem(7,uiText("Bunyi klik saat monitor aktif","Click sound while monitoring"),true,session.clicks);
         m.addSectionHeader(uiText("Kompresor","Compressor"));
@@ -564,6 +639,10 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(!p||!v)return;
             if(v==1){if(!setAutostart(!autostart()))p->say(uiText("Windows menolak pengaturan startup","Windows rejected the startup change"),true);}
             else if(v==2){p->devices();p->reopen();}
+            else if(v>=9000){
+                if(p->bindBypass&&p->bindBypass(v-9000)){p->session.bypassKey=v-9000;p->bypass.setTooltip("Bypass | Ctrl+Alt+"+String::charToString(juce_wchar(p->session.bypassKey)));p->say(uiText("Pintasan bypass diperbarui","Bypass shortcut updated"));}
+                else p->say(uiText("Pintasan digunakan aplikasi lain. Pilih tombol lain.","Shortcut is already in use. Choose another key."),true);
+            }
             else if(v>=8100)p->session.findKey=v-8100;
             else if(v>=8000)p->session.monitorKey=v-8000;
             else if(v==8){p->session.followSystem=!p->session.followSystem;if(p->session.followSystem)p->setTheme(!Desktop::getInstance().isDarkModeActive());}
@@ -575,6 +654,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 p->say(p->session.english?"Close and reopen XandMe to apply English.":"Tutup dan buka XandMe untuk memakai bahasa Indonesia.");
             }
             else if(v==16)p->session.closeToTray=!p->session.closeToTray;
+            else if(v==17){auto folder=presetDirectory();if(folder.createDirectory().wasOk())folder.revealToUser();else p->say(uiText("Folder preset tidak dapat dibuat","Could not create preset folder"),true);}
+            else if(v==18)p->reloadPresets();
             else if(v==6){p->meters.pet=p->session.pet=!p->session.pet;p->meters.repaint();}
             else if(v==7)p->session.clicks=!p->session.clicks;
             else if(v==3)p->stats();
@@ -605,7 +686,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 uiText("\nPerangkat   ","\nDevice   ")+String(int(d->getCurrentSampleRate()))+" Hz\nBuffer   "+String(d->getCurrentBufferSizeSamples())+uiText(" sampel\nLatensi input / output dari driver   "," samples\nDriver input / output latency   ")+
                 String(d->getInputLatencyInSamples()*1000./d->getCurrentSampleRate(),1)+" / "+String(d->getOutputLatencyInSamples()*1000./d->getCurrentSampleRate(),1)+" ms";
         }else text+=uiText("Audio tidak aktif.","Audio inactive.");
-        text+=uiText("\n\nAngka driver belum mencakup DSP, plugin, atau VB-CABLE.\nCtrl+Alt+B   ","\n\nDriver values exclude DSP, plugins and VB-CABLE.\nCtrl+Alt+B   ")+String(keyOK?uiText("Terdaftar","Registered"):uiText("Tidak tersedia","Unavailable"));
+        text+=String(uiText("\n\nAngka driver belum mencakup DSP, plugin, atau VB-CABLE.\nCtrl+Alt+","\n\nDriver values exclude DSP, plugins and VB-CABLE.\nCtrl+Alt+"))+String::charToString(juce_wchar(session.bypassKey))+"   "+String(keyOK?uiText("Terdaftar","Registered"):uiText("Tidak tersedia","Unavailable"));
         AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Statistik audio","Audio diagnostics"),text,uiText("Tutup","Close"),this);
     }
     void timerCallback() override {
@@ -639,7 +720,9 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             }
             if(cableDefault){wantsAudio=false;reopen();say(uiText("Audio dihentikan. Ubah output Windows dari kabel ke speaker atau headphone.","Audio stopped. Switch Windows playback from the cable to speakers or headphones."),true);}
             else if(lost||(wantsAudio&&(!audio.type||!audio.type->getDeviceNames(true).contains(session.mic)||
-                (session.cable.isNotEmpty()&&!audio.type->getDeviceNames(false).contains(session.cable)))))reopen();
+                chosenName(session.mic,session.micId,true).isEmpty()||
+                audio.mic!=chosenName(session.mic,session.micId,true)||
+                ((session.cable.isNotEmpty()||session.cableId.isNotEmpty())&&(chosenName(session.cable,session.cableId,false).isEmpty()||audio.cable!=chosenName(session.cable,session.cableId,false))))))reopen();
             if(audio.listen.error){
                 audio.listen.enabled=false;audio.listen.flush=true;
                 Stream::closeDevice(audio.monitor);audio.listen.error=false;

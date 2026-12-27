@@ -55,8 +55,8 @@ struct Row final : Component {
         erase.setBounds(r.removeFromRight(34).reduced(2,0));
         down.setBounds(r.removeFromRight(34).reduced(2,0));
         up.setBounds(r.removeFromRight(34).reduced(2,0));
-        on.setBounds(r.removeFromLeft(std::min(194,r.getWidth()/2)));
-        amount.setBounds(r.withSizeKeepingCentre(std::min(360,r.getWidth()),r.getHeight()).reduced(4,0));
+        on.setBounds(r.removeFromLeft(std::min(184,r.getWidth()/2)));
+        amount.setBounds(r.withWidth(std::min(320,r.getWidth())).reduced(4,0));
         editor.setBounds(r.reduced(6,0));
     }
     void paint(Graphics& g)override{
@@ -64,6 +64,7 @@ struct Row final : Component {
         if(isMouseOver(true)||grip.offset){
             g.setColour(colour::ink.withAlpha(grip.offset?.13f:.055f));
             g.fillRoundedRectangle(getLocalBounds().toFloat(),9);
+            if(grip.offset){g.setColour(colour::ink.withAlpha(.8f));g.fillRoundedRectangle(18.f,grip.offset<0?1.f:float(getHeight()-3),float(getWidth()-26),2.f,1.f);}
             if(spotlight){
                 float x=float(getMouseXYRelative().x);
                 g.setGradientFill(ColourGradient(colour::ink.withAlpha(.085f),x,16,colour::ink.withAlpha(0.f),x+145,16,true));
@@ -165,17 +166,18 @@ struct Left final : Component {
         for(int edge:{526,459,420,359,318,259})if(available>=edge)return edge;
         return available;
     }
+    static StringArray factoryNames(){return StringArray{"Discord","Gaming","Streaming",uiText("Rekaman","Recording"),uiText("Suara pelan","Quiet speech"),uiText("Keyboard renyah","Crisp keyboard"),uiText("Redam gema","Reduce echo"),uiText("Echo ringan","Light echo"),uiText("Bernyanyi","Singing"),uiText("Keyboard natural","Natural keyboard"),uiText("Vokal konser","Live vocal")};}
     Left() {
         mic.setTitle(uiText("Mikrofon","Microphone"));output.setTitle(uiText("Keluaran virtual","Virtual output"));phones.setTitle(uiText("Headphone monitor","Monitor headphones"));presets.setTitle("Preset");
         mic.setTextWhenNothingSelected(uiText("Pilih mikrofon","Select microphone"));phones.setTextWhenNothingSelected(uiText("Pilih headphone","Select headphones"));
-        presets.addItemList(StringArray{"Discord","Gaming","Streaming",uiText("Rekaman","Recording"),uiText("Suara pelan","Quiet speech"),uiText("Keyboard renyah","Crisp keyboard"),uiText("Redam gema","Reduce echo"),uiText("Echo ringan","Light echo"),uiText("Bernyanyi","Singing"),uiText("Keyboard natural","Natural keyboard"),uiText("Vokal konser","Live vocal")},1);
+        presets.addItemList(factoryNames(),1);
         presets.setTextWhenNothingSelected(uiText("Kustom","Custom"));
         for(Component* c:std::array<Component*,11>{&mic,&output,&phones,&presets,&route,&load,&save,&rec,&a,&b,&monitor})addAndMakeVisible(*c);
         addAndMakeVisible(volume);addAndMakeVisible(source);
         source.setTooltip(uiText("Ganti suara asli atau hasil filter di headphone. Keluaran virtual tetap diproses.","Switch headphone playback between raw and filtered. Virtual output stays processed."));
         setup(volume,uiText("Volume monitor dan tes","Monitor and test volume"),0,100,1," %");
         volume.setValue(20,dontSendNotification);
-        route.setComponentID("link");
+        route.setComponentID("link");load.setComponentID("import");save.setComponentID("export");
         mic.setTooltip(uiText("Pilih mikrofon fisik. Sumber audio desktop disaring.","Select a physical microphone. Desktop sources are excluded."));
         output.setTooltip(uiText("CABLE Input meneruskan suara ke CABLE Output. Pilih speaker atau headphone sebagai output Windows.","CABLE Input sends to CABLE Output. Keep Windows playback on speakers or headphones."));
         phones.setTooltip(uiText("Dengarkan melalui headphone untuk menghindari suara bocor ke mikrofon.","Use headphones to prevent feedback."));
