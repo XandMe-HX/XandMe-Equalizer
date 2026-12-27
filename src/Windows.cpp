@@ -87,3 +87,56 @@ bool motionEnabled(){
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&allowed,0)&&allowed;
 }
 }
+
+#include "PluginIPC.h"
+#include <new>
+namespace xm {
+static std::wstring pluginMapName(const wchar_t* token){return std::wstring(L"Local\\XandMeEQ.Plugin.")+token;}
+PluginTransport::~PluginTransport(){close();}
+bool PluginTransport::create(const wchar_t* token){
+    close();auto name=pluginMapName(token);
+    HANDLE h=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,DWORD(sizeof(PluginExchange)),name.c_str());
+    if(!h)return false;
+    if(GetLastError()==ERROR_ALREADY_EXISTS){CloseHandle(h);return false;}
+    map=h;
+    exchange=static_cast<PluginExchange*>(MapViewOfFile(h,FILE_MAP_ALL_ACCESS,0,0,sizeof(PluginExchange)));
+    if(!exchange){close();return false;}
+    new (exchange) PluginExchange{};
+    return true;
+}
+bool PluginTransport::open(const wchar_t* token){
+    close();auto name=pluginMapName(token);
+    map=OpenFileMappingW(FILE_MAP_ALL_ACCESS,FALSE,name.c_str());
+    if(!map)return false;
+    exchange=static_cast<PluginExchange*>(MapViewOfFile(map,FILE_MAP_ALL_ACCESS,0,0,sizeof(PluginExchange)));
+    if(!exchange){close();return false;}
+    return true;
+}
+bool PluginTransport::launch(const wchar_t* token){
+    if(!exchange)return false;
+    wchar_t path[32768]{};auto n=GetModuleFileNameW(nullptr,path,32768);
+    if(!n||n>=32768)return false;
+    std::wstring cmd=L"\""+std::wstring(path,n)+L"\" --plugin-worker "+token;
+    STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};
+    job=CreateJobObjectW(nullptr,nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if(!job||!SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limits,sizeof(limits)))return false;
+    if(!CreateProcessW(path,cmd.data(),nullptr,nullptr,FALSE,CREATE_SUSPENDED,nullptr,nullptr,&si,&pi))return false;
+    process=pi.hProcess;
+    if(!AssignProcessToJobObject(job,process)){TerminateProcess(process,1);CloseHandle(pi.hThread);return false;}
+    ResumeThread(pi.hThread);CloseHandle(pi.hThread);return true;
+}
+bool PluginTransport::alive() const{return process&&WaitForSingleObject(process,0)==WAIT_TIMEOUT;}
+void PluginTransport::terminateForTest(){if(process){TerminateProcess(process,0xEE);WaitForSingleObject(process,1000);}}
+void PluginTransport::close(){
+    if(process){
+        if(exchange)exchange->commands.fetch_or(4,std::memory_order_release);
+        if(WaitForSingleObject(process,500)==WAIT_TIMEOUT)TerminateProcess(process,1);
+        WaitForSingleObject(process,500);CloseHandle(process);process=nullptr;
+    }
+    if(job){CloseHandle(job);job=nullptr;}
+    if(exchange){UnmapViewOfFile(exchange);exchange=nullptr;}
+    if(map){CloseHandle(map);map=nullptr;}
+}
+}

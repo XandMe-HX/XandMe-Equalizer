@@ -1,6 +1,7 @@
 #pragma once
 #include "Plugins.h"
 #include "Pipe.h"
+#include "MonitorClock.h"
 #include <chrono>
 namespace juce { String xandmeWasapiEndpoint(AudioIODeviceType*,const String&,bool,bool); }
 namespace xm {
@@ -33,17 +34,19 @@ struct Listener final : AudioIODeviceCallback {
     std::atomic<bool> enabled{false},rawMonitor{false},error{false};
     std::atomic<float> volume{.20f};
     Block current{};
-    int offset=N,played=0,frameSize=N,clickLeft=0;
+    int offset=N,played=0,frameSize=N,renderSize=N,clickLeft=0;
+    MonitorClock clock;
+    std::atomic<unsigned> starved{0},overflow{0},discarded{0};
     std::atomic<bool> tick{false},flush{false};
     bool primed=false;
     explicit Listener(Clip& c):clip(c){}
     void reset(){
-        fifo.clear();tick=false;flush=false;clickLeft=0;frameSize=N;current.fill(0);offset=N;played=0;primed=false;error=false;
+        fifo.clear();tick=false;flush=false;clickLeft=0;frameSize=renderSize=N;clock.reset();starved=overflow=discarded=0;current.fill(0);offset=N;played=0;primed=false;error=false;
         if(clip.state>=Clip::PlayA)clip.state=Clip::Ready;
     }
     void audioDeviceAboutToStart(AudioIODevice* dev) override {
         frameSize=dev&&dev->getCurrentSampleRate()==44100.?441:N;
-        offset=frameSize;played=0;primed=false;clickLeft=0;flush=true;
+        renderSize=frameSize;offset=renderSize;clock.reset();played=0;primed=false;clickLeft=0;flush=true;
     }
     void audioDeviceStopped() override {error=true;}
     void audioDeviceError(const String&) override {error=true;}
@@ -52,28 +55,32 @@ struct Listener final : AudioIODeviceCallback {
         if(flush.exchange(false)){
             // Only the consumer discards queued blocks while capture is running.
             for(int n=0;n<12&&fifo.pop(current);++n){}
-            current.fill(0);offset=frameSize;primed=false;clickLeft=0;
+            current.fill(0);renderSize=frameSize;offset=renderSize;clock.reset();primed=false;clickLeft=0;
         }
         if(tick.exchange(false)&&enabled.load())clickLeft=168;
         const float mix=std::clamp(volume.load(std::memory_order_relaxed),0.f,1.f);
         for(int i=0;i<samples;++i){
-            if(offset>=frameSize){
+            if(offset>=renderSize){
                 int mode=clip.state.load();
                 if(mode==Clip::PlayA||mode==Clip::PlayB){
                     if(played<clip.length) {
                         current=(mode==Clip::PlayA?clip.raw:clip.wet)[played++];
                     } else {current.fill(0);played=0;clip.state=Clip::Ready;}
-                    primed=false;
+                    primed=false;renderSize=frameSize;clock.reset();
                 }else{
                     played=0;
                     if(!primed&&fifo.available()>=2)primed=true;
-                    if(primed&&fifo.available()>4)fifo.pop(current);
-                    if(!primed||!fifo.pop(current)){current.fill(0);primed=false;}
+                    // Only severe backlog needs a hard drop; ordinary clock drift is compensated by a small resampling ratio.
+                    if(primed&&fifo.available()>9){fifo.pop(current);++discarded;}
+                    if(!primed||!fifo.pop(current)){
+                        if(primed&&enabled)++starved;
+                        current.fill(0);primed=false;clock.reset();renderSize=frameSize;
+                    }else renderSize=clock.length(frameSize,fifo.available());
                     if(!enabled)current.fill(0);
                 }
                 offset=0;
             }
-            float x=float(offset++)*N/frameSize;
+            float x=float(offset++)*N/renderSize;
             int j=std::min(int(x),N-1);
             float value=current[j]+(current[std::min(j+1,N-1)]-current[j])*(x-j);
             if(clip.state!=Clip::PlayA&&clip.state!=Clip::PlayB&&!enabled.load(std::memory_order_relaxed)){
@@ -86,7 +93,7 @@ struct Listener final : AudioIODeviceCallback {
                 --clickLeft;
             }
             const float s=std::clamp(value*mix,-1.f,1.f);
-            for(int ch=0;ch<num;++ch)if(out[ch])out[ch][i]=s;
+            for(int ch=0;ch<num;++ch)if(out&&out[ch])out[ch][i]=s;
         }
     }
 };
@@ -158,6 +165,7 @@ struct Stream final : AudioIODeviceCallback {
         if(clip.state!=Clip::Idle) clip.state=clip.length>0?Clip::Ready:Clip::Idle;
         commands.clear();scope.clear();input=0;output=0;bad=false;
         raw.fill(0);result.fill(0);fill=0;carryMode=false;dsp.reset();lastCallback={};
+        for(auto& slot:rack.slots)slot.suspend();
         nativeInput.fill(0);nativeOutput.fill(0);period=N;toEngine.reset();fromEngine.reset();
     }
     String start(const Config& c) {
@@ -226,9 +234,10 @@ struct Stream final : AudioIODeviceCallback {
         const auto start=std::chrono::steady_clock::now();
         for(int n=0;n<15&&commands.pop(cfg);++n){}
         result=raw;
+        for(int i=0;i<plugins;++i)if(!cfg.active(Builtins+i))rack.slots[i].suspend();
         dsp->run(cfg,result,[this](int slot,Block& b){rack.run(slot,b);});
         clip.capture(raw,result);
-        if(listen.enabled.load()&&clip.state<Clip::PlayA)listen.fifo.push(listen.rawMonitor.load()?raw:result);
+        if(listen.enabled.load()&&clip.state<Clip::PlayA&&!listen.fifo.push(listen.rawMonitor.load()?raw:result))++listen.overflow;
         if(visible.load(std::memory_order_relaxed)){
             scope.push(result);
             float a=0,b=0;
@@ -246,8 +255,8 @@ struct Stream final : AudioIODeviceCallback {
         lastCallback=now;
         if(period==441){
             for(int i=0;i<frames;++i){
-                nativeInput[fill]=inputs&&in[0]?sane(in[0][i]):0.f;
-                for(int ch=0;ch<outputs;++ch)if(out[ch])out[ch][i]=nativeOutput[fill];
+                nativeInput[fill]=inputs&&in&&in[0]?sane(in[0][i]):0.f;
+                for(int ch=0;ch<outputs;++ch)if(out&&out[ch])out[ch][i]=nativeOutput[fill];
                 if(++fill==period){
                     fill=0;
                     if(!toEngine.convert(nativeInput,period,raw,N)){bad=true;raw.fill(0);}
@@ -262,14 +271,14 @@ struct Stream final : AudioIODeviceCallback {
         if(frames%N)carryMode=true;
         if(!carryMode){
             for(int off=0;off<frames;off+=N){
-                for(int i=0;i<N;++i)raw[i]=inputs&&in[0]?sane(in[0][off+i]):0.f;
+                for(int i=0;i<N;++i)raw[i]=inputs&&in&&in[0]?sane(in[0][off+i]):0.f;
                 process();
-                for(int ch=0;ch<outputs;++ch)if(out[ch])std::copy_n(result.data(),N,out[ch]+off);
+                for(int ch=0;ch<outputs;++ch)if(out&&out[ch])std::copy_n(result.data(),N,out[ch]+off);
             }
         } else {
             for(int i=0;i<frames;++i) {
-                raw[fill]=inputs&&in[0]?sane(in[0][i]):0.f;
-                for(int ch=0;ch<outputs;++ch)if(out[ch])out[ch][i]=result[fill];
+                raw[fill]=inputs&&in&&in[0]?sane(in[0][i]):0.f;
+                for(int ch=0;ch<outputs;++ch)if(out&&out[ch])out[ch][i]=result[fill];
                 if(++fill==N){process();fill=0;}
             }
         }

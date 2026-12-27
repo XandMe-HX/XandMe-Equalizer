@@ -72,7 +72,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         list.remember=[this]{remember();};list.changed=[this]{refresh();adjust();};list.adjust=[this]{adjust();};
         list.remove=[this](int id){removeFilter(id);};list.edit=[this](int id){
             auto& s=audio.rack.slots[id-Builtins];
-            if(s.fx)s.show();else choosePlugin(false,id);
+            if(s.loaded()&&!s.failed)s.show();else choosePlugin(false,id);
         };
         status.setFont(font(14));status.setJustificationType(Justification::centredLeft);
         left.presets.onChange=[this]{
@@ -408,9 +408,9 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         });
     }
     void storePlugins(){
-        for(int i=0;i<plugins;++i)if(auto* fx=audio.rack.slots[i].fx.get()){
-            MemoryBlock state;fx->getStateInformation(state);
-            if(state.getSize()<=1024*1024)session.saved[i].state=std::move(state);
+        for(int i=0;i<plugins;++i)if(audio.rack.slots[i].loaded()){
+            MemoryBlock state;
+            if(audio.rack.slots[i].state(state))session.saved[i].state=std::move(state);
             else say(uiText("State VST3 melebihi 1 MiB. Setelan plugin ini tidak disimpan.","Plugin state exceeds 1 MiB and was not saved."),true);
         }
     }
@@ -478,7 +478,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(!p||!id)return;
             if(id==2){p->openObs();return;}
             auto script=executable().getSiblingFile("XandMe-OBS.lua");
-            if(!script.existsAsFile()){p->say(uiText("Skrip pendamping tidak ditemukan. Gunakan pemasang versi 0.6.0.","Companion script missing. Reinstall this version."),true);return;}
+            if(!script.existsAsFile()){p->say(uiText("Skrip pendamping tidak ditemukan. Gunakan pemasang versi 0.7.0.","Companion script missing. Reinstall this version."),true);return;}
             script.revealToUser();
             AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Rantai asli OBS","Native OBS chain"),
                 String(uiText("Di OBS, buka Alat > Skrip > + dan pilih XandMe-OBS.lua dari folder yang terbuka.\n\n","In OBS choose Tools > Scripts > + and select XandMe-OBS.lua from the folder shown.\n\n"))
@@ -615,16 +615,15 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     void activate(const PluginDescription& d) {
         int target=restoreSlot;restoreSlot=-1;
         if(target<0) for(int id=Builtins;id<Max;++id)
-            if(!audio.rack.slots[id-Builtins].fx&&session.saved[id-Builtins].uid==d.createIdentifierString()){target=id;break;}
+            if(!audio.rack.slots[id-Builtins].loaded()&&session.saved[id-Builtins].uid==d.createIdentifierString()){target=id;break;}
         if(target<0)for(int id=Builtins;id<Max;++id)if(cfg.index(id)<0){target=id;break;}
         if(target<0){say(uiText("Maksimal enam efek VST3. Hapus salah satu dulu.","Six VST3 effects maximum. Remove one first."),true);return;}
         int i=target-Builtins;auto& s=session.saved[i];auto& slot=audio.rack.slots[i];
         if(s.uid.isNotEmpty()&&s.uid!=d.createIdentifierString()){say(uiText("ID plugin tidak cocok dengan preset.","Plugin ID does not match the preset."),true);return;}
         audio.stop();
-        auto error=slot.load(audio.rack.formats,d);
+        auto error=slot.load(audio.rack.formats,d,s.state);
         if(error.isNotEmpty()){reopen();say(error,true);return;}
         remember();
-        if(s.uid.isNotEmpty()&&s.state.getSize()>0)slot.fx->setStateInformation(s.state.getData(),int(s.state.getSize()));
         s.uid=d.createIdentifierString();s.name=d.name;
         if(cfg.index(target)<0){cfg.order[cfg.count++]=target;cfg.enabled[target]=true;}
         refresh();adjust();reopen();filters.setViewPositionProportionately(0,1);say(d.name+uiText(" dimuat"," loaded"));
@@ -648,7 +647,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             auto* l=labels.add(new Label);l->setText(name,dontSendNotification);l->setFont(font(14));addAndMakeVisible(l);
         }
         void toggle(String name,bool value,std::function<void(bool)> setter){
-            label(name);auto* b=new ToggleButton(uiText("Aktif","Enabled"));fields.add(b);addAndMakeVisible(b);
+            label(name);auto* b=new ToggleButton(String{});fields.add(b);addAndMakeVisible(b);
             b->setToggleState(value,dontSendNotification);b->onClick=[b,setter]{setter(b->getToggleState());};
         }
         void choice(String name,StringArray values,int selected,std::function<void(int)> setter){
@@ -815,6 +814,9 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 uiText("\nPerangkat   ","\nDevice   ")+String(int(d->getCurrentSampleRate()))+" Hz\nBuffer   "+String(d->getCurrentBufferSizeSamples())+uiText(" sampel\nLatensi input / output dari driver   "," samples\nDriver input / output latency   ")+
                 String(d->getInputLatencyInSamples()*1000./d->getCurrentSampleRate(),1)+" / "+String(d->getOutputLatencyInSamples()*1000./d->getCurrentSampleRate(),1)+" ms";
         }else text+=uiText("Audio tidak aktif.","Audio inactive.");
+        text+=uiText("\nMonitor: buffer kosong / penuh / dibuang   ","\nMonitor: underflow / overflow / discarded   ")+String(audio.listen.starved.load())+" / "+String(audio.listen.overflow.load())+" / "+String(audio.listen.discarded.load());
+        unsigned workerLate=0,activePlugins=0;for(int i=0;i<plugins;++i)if(audio.rack.slots[i].loaded()){workerLate+=audio.rack.slots[i].missed.load();if(cfg.active(Builtins+i))++activePlugins;}
+        text+=uiText("\nVST3: fallback kering   ","\nVST3: dry fallback   ")+String(workerLate)+uiText(" blok | tambahan pipeline "," blocks | pipeline delay ")+String(10*activePlugins)+" ms";
         text+=String(uiText("\n\nAngka driver belum mencakup DSP, plugin, atau VB-CABLE.\nCtrl+Alt+","\n\nDriver values exclude DSP, plugins and VB-CABLE.\nCtrl+Alt+"))+String::charToString(juce_wchar(session.bypassKey))+"   "+String(keyOK?uiText("Terdaftar","Registered"):uiText("Tidak tersedia","Unavailable"));
         AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Statistik audio","Audio diagnostics"),text,uiText("Tutup","Close"),this);
     }
@@ -862,7 +864,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             }
             if(wantsAudio&&wantsMonitor&&audio.io&&!audio.listen.enabled&&monitorEndpoint.isNotEmpty())syncMonitor();
             activity();
-            for(auto& slot:audio.rack.slots)if(slot.failed)say(uiText("VST3 gagal diproses. Lepas plugin dari rantai.","VST3 processing failed. Remove the plugin."),true);
+            for(auto& slot:audio.rack.slots){slot.poll();if(slot.failed)say(uiText("VST3 gagal diproses. Lepas plugin dari rantai.","VST3 worker failed. Dry fallback is active; reload or remove the plugin."),true);}
         }
         if(!audio.visible.load()||(!preview&&!audio.io))return;
         if(++ticks>=4){activity();ticks=0;}

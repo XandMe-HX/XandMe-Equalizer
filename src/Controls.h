@@ -138,7 +138,7 @@ struct FilterList final : Component {
             int i=r.id;bool present=cfg.index(i)>=0;
             r.setVisible(present);
             if(present){
-                bool loaded=i<Builtins||rack.slots[i-Builtins].fx!=nullptr;
+                bool loaded=i<Builtins||rack.slots[i-Builtins].loaded();
                 r.refresh(cfg,s.labels[i].isNotEmpty()?s.labels[i]:i<Builtins?String(filterLabel(cfg.kind(i))):s.saved[i-Builtins].name,loaded);
             }
         }

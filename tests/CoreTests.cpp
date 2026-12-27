@@ -1,5 +1,7 @@
 #include "Dsp.h"
 #include "Pipe.h"
+#include "PluginIPC.h"
+#include "MonitorClock.h"
 #include <iostream>
 #include <chrono>
 #include <cstdlib>
@@ -142,6 +144,30 @@ int main(int argc,char** argv) try {
     c=alone(Saturate);b.fill(.9f);e.run(c,b);check(std::isfinite(b[0])&&b[0]<1,"bounded saturation");
     c=alone(Speex);check(std::isfinite(response(c,1000,.03f,2)),"SpeexDSP finite output");
     c=alone(DeEss);c.value[DeEss]=-18;check(response(c,6500,.7f)<-2,"de-esser high frequency reduction");
+    c=alone(Saturate);c.value[Saturate]=0;b.fill(.25f);e.run(c,b);check(b[0]==.25f,"zero saturation transparent");
+    auto wire=std::make_unique<PluginExchange>();PluginPipeline pipeline;
+    Block dry{},input{};dry.fill(.125f);input=dry;
+    track=true;pipeline.run(*wire,input,true);track=false;
+    check(input[0]==0&&allocations==0,"isolated pipeline one block priming, no new");
+    PluginPacket packet;check(wire->input.pop(packet)&&packet.samples==dry,"plugin request");
+    packet.samples.fill(.5f);wire->output.push(packet);input=dry;
+    track=true;pipeline.run(*wire,input,true);track=false;
+    check(input[0]==.5f&&allocations==0,"matching worker output, no new");
+    input.fill(.3f);pipeline.run(*wire,input,false);
+    check(input==dry&&pipeline.missed==1,"worker missing output uses aligned dry");
+    pipeline.suspend();input=dry;pipeline.run(*wire,input,false);
+    check(input[0]==0,"bypass/re-enable clears prior audio");
+    // Simulate independent output clocks for 30 minutes; no wall-clock wait.
+    for(int nominal:{441,480})for(double ppm:{-1000.,1000.}){
+        MonitorClock mc;double captureTime=0;int waiting=3,minQ=100,maxQ=0;
+        for(int j=0;j<180000;++j){
+            --waiting;int frames=mc.length(nominal,unsigned(std::max(0,waiting)));
+            captureTime+=frames*(1+ppm/1000000.)/nominal;
+            while(captureTime>=1){++waiting;captureTime-=1;}
+            if(j>300){minQ=std::min(minQ,waiting);maxQ=std::max(maxQ,waiting);}
+        }
+        check(minQ>=1&&maxQ<=6,"monitor drift bounded over simulated 30 minutes");
+    }
     check(soak(5,false)==0,"all filters, finite, no C++ new");
     return 0;
 } catch (const std::exception& ex){ std::cerr<<"FAILED: "<<ex.what()<<'\n';return 1; }

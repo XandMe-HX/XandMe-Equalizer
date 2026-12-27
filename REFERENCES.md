@@ -47,3 +47,6 @@ Versi build dikunci di CMake. Tautan berikut diperiksa saat penyusunan proyek.
 ## Cloud 0.6.0
 - SpeexDSP 1.2.1: https://github.com/xiph/speexdsp/tree/1b28a0f61bc31162979e1f26f3981fc3637095c8 (BSD-style COPYING packaged). Uses the Xiph preprocessor API, not copied OBS glue or an exact OBS DSP implementation.
 - OBS noise suppression guide: https://obsproject.com/kb/noise-suppression-filter
+
+## 0.7.0 isolated VST3
+- Microsoft Win32: CreateFileMapping / MapViewOfFile (pagefile-backed shared memory), Job Objects and JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE. Host uses bounded x64 lock-free atomic exchange, worker uses ordinary process privileges (not a security sandbox).

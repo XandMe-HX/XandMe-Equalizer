@@ -321,6 +321,7 @@ public:
                     break;
                 }
                 case Saturate:{
+                    if(v==0)break;
                     const float drive=1+v*.08f;
                     for(auto& x:b){float z=x*drive;x=z/(1+std::abs(z));}break;
                 }

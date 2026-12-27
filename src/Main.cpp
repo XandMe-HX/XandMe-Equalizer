@@ -3,7 +3,7 @@ namespace xm {
 class Window final : public DocumentWindow {
 public:
     Panel* panel=nullptr;
-    Window():DocumentWindow("XandMe Equalizer  0.6.0",colour::base,allButtons) {
+    Window():DocumentWindow("XandMe Equalizer  0.7.0",colour::base,allButtons) {
         setUsingNativeTitleBar(true);setResizable(true,true);setResizeLimits(800,398,4096,2304);
         setIcon(trayLogo());
         panel=new Panel;
@@ -50,14 +50,16 @@ class Application final : public JUCEApplication {
     std::unique_ptr<Window> window;
     std::unique_ptr<Tray> tray;
     std::unique_ptr<Measurement> bench;
+    std::unique_ptr<PluginWorker> pluginWorker;
     bool ownsMarker=false;
 public:
     const String getApplicationName() override {return "XandMe Equalizer";}
-    const String getApplicationVersion() override {return "0.6.0";}
+    const String getApplicationVersion() override {return "0.7.0";}
     bool moreThanOneInstanceAllowed() override {return true;} // the same binary is used for isolated probes
     void initialise(const String&) override {
         auto args=getCommandLineParameterArray();
         LookAndFeel::setDefaultLookAndFeel(&theme);
+        if(args.size()==2&&args[0]=="--plugin-worker"){pluginWorker=std::make_unique<PluginWorker>();if(!pluginWorker->begin(args[1])){setApplicationReturnValue(31);quit();}return;}
         if(args.size()>0&&args[0]=="--quit"){setApplicationReturnValue(requestStop()?0:11);quit();return;}
         if(args.size()==3&&(args[0]=="--measure-realtek"||args[0]=="--measure-synthetic")){
             bench=std::make_unique<Measurement>(File(args[1].unquoted()),args[0]=="--measure-realtek",std::clamp(args[2].getIntValue(),10,1800));
@@ -78,7 +80,7 @@ public:
         if(!firstProcess()){quit();return;}
         auto marker=home().getChildFile("running.marker");
         const bool interrupted=marker.existsAsFile();
-        ownsMarker=marker.replaceWithText("0.6.0 session active\n");
+        ownsMarker=marker.replaceWithText("0.7.0 session active\n");
         {Session preferences;if(preferences.load(Session::settings(),true))englishUI=preferences.english;}
         window=std::make_unique<Window>();tray=std::make_unique<Tray>(*window);
         if(interrupted)window->panel->say(uiText("Sesi sebelumnya berakhir tanpa penutupan normal. Audio belum dinyalakan.","Previous session did not close normally. Audio has not started."),true);
@@ -90,7 +92,7 @@ public:
     }
     void systemRequestedQuit() override {if(window)quit();else if(bench)bench->closeButtonPressed();else quit();}
     void shutdown() override {
-        cleanup();bench.reset();tray.reset();window.reset();
+        cleanup();pluginWorker.reset();bench.reset();tray.reset();window.reset();
         if(ownsMarker)home().getChildFile("running.marker").deleteFile();
         LookAndFeel::setDefaultLookAndFeel(nullptr);
     }

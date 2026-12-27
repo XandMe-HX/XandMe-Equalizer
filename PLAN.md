@@ -91,3 +91,10 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Native settings workspace and geometry/screenshot checks; complete icon/animation polish remains.
 - [ ] Paced synthetic 30-minute stress running independently: https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52093943743; final result pending.
 - [ ] Hardware acceptance later: physical mic/headphones, VB-CABLE, actual OBS/ReaPlugs, feedback/latency, manual listening.
+
+## 0.7.0 — cloud crash isolation and monitoring
+- [x] Preserve 0.6 candidate without touching laptop.
+- [x] Move VST3 load, DSP, state and editor into per-plugin workers; bounded one-block exchange and dry fallback.
+- [x] Add bounded monitor clock compensation, counters and stress simulation.
+- [ ] Verify Windows build, controlled worker termination, two plugin fixtures, layouts, uninstall and performance.
+- [ ] Inspect paced 0.6 and 0.7 test results. Hardware tests remain deferred.

@@ -1,5 +1,7 @@
 #pragma once
 #include "Dsp.h"
+#include "PluginIPC.h"
+#include <mutex>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -103,14 +105,14 @@ struct PluginWindow final : DocumentWindow {
     }
     void closeButtonPressed() override {setVisible(false);}
 };
-struct PluginSlot {
+struct LocalPlugin {
     std::unique_ptr<AudioPluginInstance> fx;
     std::unique_ptr<PluginWindow> window;
     PluginDescription desc;
     AudioBuffer<float> audio;
     MidiBuffer midi;
     std::atomic<bool> failed{false};
-    ~PluginSlot(){reset();}
+    ~LocalPlugin(){reset();}
     void reset() {
         window.reset();
         if(fx) fx->releaseResources();
@@ -129,7 +131,7 @@ struct PluginSlot {
             p->setBusesLayout(io);
         }
         int channels=std::max(p->getTotalNumInputChannels(),p->getTotalNumOutputChannels());
-        if(channels<1||channels>16||p->getTotalNumOutputChannels()<1)return uiText("Format kanal VST3 tidak didukung","Unsupported VST3 channel layout");
+        if(channels<1||channels>16||p->getTotalNumInputChannels()<1||p->getTotalNumOutputChannels()<1)return uiText("Format kanal VST3 tidak didukung","Unsupported VST3 channel layout");
         p->setRateAndBufferSizeDetails(rate,N);
         p->prepareToPlay(rate,N);
         reset();desc=d;
@@ -152,26 +154,123 @@ struct PluginSlot {
         window->setVisible(true);window->toFront(true);
     }
 };
+// All third-party code, including state and native editor, lives in this worker.
+struct PluginWorker final : private Timer,private Thread {
+    PluginTransport ipc;
+    AudioPluginFormatManager formats;
+    LocalPlugin plugin;
+    std::mutex control;
+    explicit PluginWorker():Thread("XandMe plugin DSP"){formats.addFormat(std::make_unique<VST3PluginFormat>());}
+    ~PluginWorker() override {stopTimer();stopThread(300);}
+    bool begin(const String& token){
+        if(token.length()!=32||!token.containsOnly("0123456789abcdef")||!ipc.open(token.toWideCharPointer()))return false;
+        auto& x=*ipc.exchange;
+        auto fail=[&]{x.status.store(2,std::memory_order_release);return false;};
+        if(!x.metadataSize||x.metadataSize>=PluginExchange::metadataLimit||x.initialSize>PluginExchange::stateLimit)return fail();
+        auto xml=parseXML(String::fromUTF8(x.metadata.data(),int(x.metadataSize)));
+        PluginDescription desc;
+        if(!xml||!desc.loadFromXml(*xml)||desc.pluginFormatName!="VST3"||!candidate(File(desc.fileOrIdentifier)))return fail();
+        try{
+            if(plugin.load(formats,desc).isNotEmpty())return fail();
+            if(x.initialSize)plugin.fx->setStateInformation(x.state.data(),int(x.initialSize));
+        }catch(...){return fail();}
+        startThread();startTimer(20);
+        x.status.store(1,std::memory_order_release);return true;
+    }
+    void run() override{
+        PluginPacket work;
+        while(!threadShouldExit()){
+            if(!ipc.exchange->input.pop(work)){Thread::sleep(1);continue;}
+            if(std::unique_lock<std::mutex> lock(control,std::try_to_lock);lock.owns_lock())plugin.process(work.samples);
+            ipc.exchange->output.push(work);
+        }
+    }
+    void timerCallback() override{
+        auto& x=*ipc.exchange;
+        auto cmd=x.commands.exchange(0,std::memory_order_acq_rel);
+        if(cmd&4){stopTimer();signalThreadShouldExit();JUCEApplication::quit();return;}
+        if(cmd&1){std::lock_guard<std::mutex> lock(control);try{plugin.show();x.editorStatus.store(plugin.window&&plugin.window->getContentComponent()?1:2,std::memory_order_release);}catch(...){x.editorStatus.store(2,std::memory_order_release);}}
+        if(cmd&2){
+            std::lock_guard<std::mutex> lock(control);
+            MemoryBlock state;
+            try{plugin.fx->getStateInformation(state);
+                x.stateSize=state.getSize()<=PluginExchange::stateLimit?unsigned(state.getSize()):PluginExchange::stateLimit+1;
+                if(x.stateSize&&x.stateSize<=PluginExchange::stateLimit)std::memcpy(x.state.data(),state.getData(),x.stateSize);
+            }catch(...){x.stateSize=PluginExchange::stateLimit+1;}
+            x.revision.fetch_add(1,std::memory_order_release);
+        }
+        if(plugin.failed)x.status.store(2,std::memory_order_release);
+    }
+};
+struct PluginSlot {
+    PluginTransport ipc;
+    PluginPipeline pipeline;
+    PluginDescription desc;
+    std::atomic<bool> failed{false};
+    std::atomic<unsigned> missed{0};
+    bool statePending=false;unsigned pendingRevision=0;
+    bool loaded() const noexcept {return ipc.exchange!=nullptr;}
+    void reset(){ipc.close();pipeline={};failed=false;missed=0;statePending=false;}
+    String load(AudioPluginFormatManager&,const PluginDescription& d,const MemoryBlock& initial={}){
+        reset();auto token=Uuid().toString().toLowerCase();
+        auto xml=d.createXml();auto metadata=xml->toString();auto size=metadata.getNumBytesAsUTF8();
+        if(size>=PluginExchange::metadataLimit||initial.getSize()>PluginExchange::stateLimit||!ipc.create(token.toWideCharPointer()))
+            return uiText("Gagal menyiapkan ruang plugin","Could not allocate plugin transport");
+        auto& x=*ipc.exchange;
+        x.metadataSize=unsigned(size);std::memcpy(x.metadata.data(),metadata.toRawUTF8(),size);
+        x.initialSize=unsigned(initial.getSize());if(x.initialSize)std::memcpy(x.state.data(),initial.getData(),x.initialSize);
+        if(!ipc.launch(token.toWideCharPointer())){reset();return uiText("Proses plugin gagal dimulai","Could not start isolated plugin");}
+        // Bounded startup, outside the real-time callback. No foreign DLL is loaded here.
+        auto until=Time::getMillisecondCounterHiRes()+6000;
+        while(ipc.alive()&&x.status.load(std::memory_order_acquire)==0&&Time::getMillisecondCounterHiRes()<until)Thread::sleep(10);
+        if(x.status.load(std::memory_order_acquire)!=1){reset();return uiText("Plugin gagal dimuat atau timeout","Plugin failed to load or timed out");}
+        desc=d;return {};
+    }
+    void poll(){if(loaded()&&(!ipc.alive()||ipc.exchange->status.load(std::memory_order_acquire)==2))failed=true;}
+    void suspend() noexcept {pipeline.suspend();}
+    void process(Block& b) noexcept {
+        if(!loaded())return;
+        pipeline.run(*ipc.exchange,b,!failed.load(std::memory_order_relaxed));
+        missed.store(pipeline.missed,std::memory_order_relaxed);
+    }
+    bool state(MemoryBlock& result){
+        if(!loaded()||failed||!ipc.alive())return false;
+        auto& x=*ipc.exchange;
+        if(!statePending){pendingRevision=x.revision.load(std::memory_order_acquire);x.commands.fetch_or(2,std::memory_order_release);statePending=true;}
+        auto rev=pendingRevision;
+        auto until=Time::getMillisecondCounterHiRes()+600;
+        while(ipc.alive()&&x.revision.load(std::memory_order_acquire)==rev&&Time::getMillisecondCounterHiRes()<until)Thread::sleep(5);
+        if(x.revision.load(std::memory_order_acquire)==rev)return false;
+        statePending=false;if(x.stateSize>PluginExchange::stateLimit)return false;
+        result.replaceAll(x.state.data(),x.stateSize);return true;
+    }
+    void show(){if(loaded()&&!failed)ipc.exchange->commands.fetch_or(1,std::memory_order_release);}
+};
 struct Rack {
     AudioPluginFormatManager formats;
     std::array<PluginSlot,plugins> slots{};
-    Rack(){formats.addFormat(std::make_unique<VST3PluginFormat>());}
     void run(int i,Block& b) noexcept {slots[i].process(b);}
 };
 inline int verifyPlugin(const File& file,File report) {
     ScanJob scan;scan.start(file);
     while(!scan.tick()) Thread::sleep(25);
     if(scan.found.empty())return 24;
-    Rack r;
-    auto& s=r.slots[0];auto error=s.load(r.formats,scan.found.front());
+    Rack r;auto& s=r.slots[0];auto error=s.load(r.formats,scan.found.front());
     if(error.isNotEmpty()){report.appendText(error);return 25;}
-    Block block{};block.fill(.12f);
-    for(int i=0;i<20;++i) s.process(block);
-    MemoryBlock state;s.fx->getStateInformation(state);
-    if(state.getSize()>0)s.fx->setStateInformation(state.getData(),static_cast<int>(state.getSize()));
-    s.show();
-    if(!s.window->getContentComponent() || s.failed)return 26;
-    report.appendText(s.desc.name+" scan + instantiate + 20 blocks + editor + state bytes="+String((int)state.getSize())+"\n");
+    Block block{},dry{};dry.fill(.12f);
+    for(int i=0;i<20;++i){block=dry;s.process(block);Thread::sleep(10);}
+    MemoryBlock state;if(!s.state(state))return 26;
+    s.show();for(int i=0;i<100&&s.ipc.exchange->editorStatus.load()==0;++i)Thread::sleep(10);s.poll();
+    if(s.failed||!s.ipc.alive()||s.ipc.exchange->editorStatus.load()!=1)return 26;
+    if(s.load(r.formats,scan.found.front(),state).isNotEmpty())return 29;
+    for(int i=0;i<4;++i){block=dry;s.process(block);Thread::sleep(10);}
+    // Force a worker termination; the host must survive and output delayed dry data.
+    s.ipc.terminateForTest();
+    for(int i=0;i<100&&s.ipc.alive();++i)Thread::sleep(10);
+    s.poll();if(!s.failed)return 27;
+    block=dry;s.process(block);block=dry;s.process(block);
+    if(block!=dry)return 28;
+    report.appendText(s.desc.name+" isolated scan + 20 blocks + confirmed native editor + state bytes="+String((int)state.getSize())+" + forced worker termination + dry fallback\n");
     return 0;
 }
 }
