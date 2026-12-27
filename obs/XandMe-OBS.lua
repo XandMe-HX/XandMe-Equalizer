@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: GPL-2.0-or-later
 local obs = obslua
 local selected, chosen = "", ""
+local nativeOptions={suppression="rnnoise",gate=false,upward=false,polarity=false}
 local status = "Pilih sumber mic. Gunakan koleksi uji dengan sumber terpisah."
 local spec = {
     {"gain_filter",             "XM 01  Gain",       [[{"db":3.0}]]},
@@ -17,20 +18,20 @@ local function isMic(s)
         and not obs.obs_source_removed(s)
 end
 
-local function hasRNNoise()
+local function hasMethod(wanted)
     local props = obs.obs_get_source_properties("noise_suppress_filter_v2")
     if not props then return false end
     local method = obs.obs_properties_get(props,"method")
     local found = false
     if method then
         for n=0,obs.obs_property_list_item_count(method)-1 do
-            if obs.obs_property_list_item_string(method,n)=="rnnoise" then found=true end
+            if obs.obs_property_list_item_string(method,n)==wanted then found=true end
         end
     else
         -- RNNoise-only builds may have no method selector.
         local defaults = obs.obs_get_source_defaults("noise_suppress_filter_v2")
         if defaults then
-            found = obs.obs_data_get_string(defaults,"method")=="rnnoise"
+            found = obs.obs_data_get_string(defaults,"method")==wanted
             obs.obs_data_release(defaults)
         end
     end
@@ -47,12 +48,28 @@ local function makeFilter(row)
     return f
 end
 
-local function apply(mic, includeVst)
+local function apply(mic, includeVst, options)
     if not isMic(mic) then return false,"Pilih sumber Tangkap Input Audio WASAPI." end
     if obs.obs_source_filter_count(mic)~=0 then
         return false,"Filter lama tetap utuh. Gunakan sumber mic baru tanpa filter atau buka Filter OBS."
     end
-    if not hasRNNoise() then return false,"Metode RNNoise tidak tersedia." end
+    options=options or {suppression="rnnoise"}
+    local method=options.suppression or "rnnoise"
+    if method~="rnnoise" and method~="speex" and method~="none" then return false,"Metode tidak valid." end
+    if method~="none" and not hasMethod(method) then return false,"Metode suppression tidak tersedia: "..method end
+    local chain={}
+    for i,row in ipairs(spec) do
+        if i==2 then
+            if method=="rnnoise" then table.insert(chain,row)
+            elseif method=="speex" then table.insert(chain,{"noise_suppress_filter_v2","XM 02  Speex",[[{"method":"speex","suppress_level":-15}]]}) end
+            if options.gate then table.insert(chain,{"noise_gate_filter","XM 02b  Noise Gate",[[{"open_threshold":-55,"close_threshold":-65,"attack_time":10,"hold_time":200,"release_time":180}]]}) end
+        elseif i==6 then
+            if options.upward then table.insert(chain,{"upward_compressor_filter","XM 05c  Upward",[[{"ratio":0.5,"threshold":-24,"attack_time":10,"release_time":80,"output_gain":0,"detector":"RMS","knee_width":10}]]}) end
+            if options.polarity then table.insert(chain,{"invert_polarity_filter","XM 05d  Invert Polarity","{}"}) end
+            if includeVst then table.insert(chain,{"vst_filter",vstName,"{}"}) end
+            table.insert(chain,row)
+        else table.insert(chain,row) end
+    end
     local pending={}
     local function finish(ok,note)
         for _,f in ipairs(pending) do
@@ -69,10 +86,7 @@ local function apply(mic, includeVst)
         table.insert(pending,f)
         return true
     end
-    for i,row in ipairs(spec) do
-        if i==6 and includeVst and not prepare({"vst_filter",vstName,"{}"}) then
-            return finish(false,"Modul obs-vst tidak tersedia.")
-        end
+    for _,row in ipairs(chain) do
         if not prepare(row) then return finish(false,"Tidak tersedia: "..row[1]) end
     end
     if obs.obs_source_filter_count(mic)~=0 then return finish(false,"Sumber berubah. Dibatalkan.") end
@@ -85,7 +99,7 @@ local function apply(mic, includeVst)
     if includeVst then
         return finish(true,"Rantai terpasang. Di Filter OBS pilih XM 05b, lalu pilih DLL VST2 x64 tepercaya.")
     end
-    return finish(true,"Enam filter terpasang. Atur tiap filter di jendela Filter OBS.")
+    return finish(true,tostring(#chain).." filter asli OBS terpasang. Atur tiap filter di jendela Filter OBS.")
 end
 
 local function editor(mic)
@@ -148,6 +162,14 @@ end
 function script_update(data)
     selected=obs.obs_data_get_string(data,"input")
     chosen=obs.obs_data_get_string(data,"vst")
+    local method=obs.obs_data_get_string(data,"suppression")
+    nativeOptions.suppression=method~="" and method or "rnnoise"
+    nativeOptions.gate=obs.obs_data_get_bool(data,"gate")
+    nativeOptions.upward=obs.obs_data_get_bool(data,"upward")
+    nativeOptions.polarity=obs.obs_data_get_bool(data,"polarity")
+end
+function script_defaults(data)
+    obs.obs_data_set_default_string(data,"suppression","rnnoise")
 end
 function script_properties()
     local p=obs.obs_properties_create()
@@ -169,8 +191,15 @@ function script_properties()
             return true
         end)
     end
-    button("apply","Pasang 6 filter",function(s) return apply(s,false) end)
-    button("slot","Pasang 6 filter + slot VST 2.x",function(s) return apply(s,true) end)
+    local suppression=obs.obs_properties_add_list(p,"suppression","Noise suppression",obs.OBS_COMBO_TYPE_LIST,obs.OBS_COMBO_FORMAT_STRING)
+    obs.obs_property_list_add_string(suppression,"RNNoise","rnnoise")
+    obs.obs_property_list_add_string(suppression,"Speex","speex")
+    obs.obs_property_list_add_string(suppression,"Tanpa suppression (vokal/nyanyian)","none")
+    obs.obs_properties_add_bool(p,"gate","Noise gate (opsional)")
+    obs.obs_properties_add_bool(p,"upward","Upward compressor (opsional)")
+    obs.obs_properties_add_bool(p,"polarity","Invert polarity (opsional)")
+    button("apply","Pasang rantai filter",function(s) return apply(s,false,nativeOptions) end)
+    button("slot","Pasang rantai + VST 2.x",function(s) return apply(s,true,nativeOptions) end)
     button("manage","Buka Filter OBS",function(s)
         obs.obs_frontend_open_source_filters(s)
         return true,"Pilih filter untuk mengubah setelan atau urutannya."

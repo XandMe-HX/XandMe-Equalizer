@@ -44,7 +44,7 @@ inline int visualCheck(File path) {
     Session custom;custom.cfg=preset(4);
     const bool wrote=custom.save(saved,false);
     ui.reloadPresets(saved,folder);
-    const bool listed=ui.left.presets.getSelectedId()==100&&ui.left.presets.getItemText(11)=="Fixture";
+    const bool listed=ui.left.presets.getSelectedId()==100&&ui.left.presets.getItemText(presetCount)=="Fixture";
     const bool read=wrote&&ui.loadPreset(saved,100)&&ui.cfg.value[TrimGain]==9.f;
     saved.deleteFile();folder.deleteFile();ui.reloadPresets({},folder);
     if(!wrote||!listed||!read)return 88;
@@ -127,6 +127,11 @@ inline int visualCheck(File path) {
         if(!a.listen.fifo.pop(heard)||heard!=(rawMode?a.raw:a.result)||a.result[100]<.18f)return 76;
     }
     a.listen.enabled=false;a.listen.reset();a.cfg=Config{};a.cfg.bypass=true;
+    const float* absentIn[]{nullptr};
+    float* absentOut[]{nullptr};
+    a.audioDeviceIOCallbackWithContext(absentIn,1,absentOut,1,N,{});
+    a.listen.audioDeviceIOCallbackWithContext(nullptr,0,absentOut,1,N,{});
+    if(a.raw[100]!=0.f||a.result[100]!=0.f)return 89;
     // Exercise carryover when the WASAPI block is not a multiple of 480.
     std::array<float,128> chunk{},bypass{};
     const float* micIn[]{chunk.data()};

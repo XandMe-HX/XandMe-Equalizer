@@ -13,6 +13,11 @@ Invoke-BuildStep cmake @('--build','build','--config','Release','--target','core
 Invoke-BuildStep ctest @('--test-dir','build','-C','Release','-V','--output-log','dist/core.log')
 
 Copy-Item -LiteralPath build/Release/core_tests.exe -Destination dist/
+if($env:GITHUB_ACTIONS -eq 'true'){
+    # 1800 seconds of generated samples, accelerated; not a device/real-time soak.
+    & 'dist/core_tests.exe' --soak | Tee-Object -FilePath dist/dsp-soak.txt
+    if($LASTEXITCODE -ne 0){throw 'Accelerated synthetic DSP soak failed'}
+}
 Invoke-BuildStep cmake @('--build','build','--config','Release','--target','XandMe','--parallel','3')
 $app=(Resolve-Path -LiteralPath 'build/XandMe_artefacts/Release/XandMe Equalizer.exe').Path
 Copy-Item -LiteralPath $app -Destination dist/
@@ -34,6 +39,14 @@ $snapshots=Join-Path $PWD 'dist\ui'
 $status=$null
 try { Invoke-AppCheck @('--check',$snapshots) } catch { $status=$_;Write-Warning "$_" }
 if(Test-Path (Join-Path $snapshots 'results.txt')){Get-Content -LiteralPath (Join-Path $snapshots 'results.txt')}
+if(!$status -and $env:GITHUB_ACTIONS -eq 'true'){
+    $synthetic=Join-Path $PWD 'dist\synthetic'
+    Invoke-AppCheck @('--measure-synthetic',$synthetic,'30')
+    Get-Content -LiteralPath (Join-Path $synthetic 'measurement.txt')
+    $cpu=Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors
+    $ram=Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory
+    [ordered]@{environment='GitHub-hosted Windows VM';processor=$cpu;memory=$ram}|ConvertTo-Json -Depth 3|Set-Content dist/runner.json
+}
 $nsis=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'NSIS\makensis.exe'
 if(!(Test-Path -LiteralPath $nsis)){$nsis=(Get-Command makensis.exe -ErrorAction Stop).Source}
 Invoke-BuildStep $nsis @('/V3','packaging\Setup.nsi')

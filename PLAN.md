@@ -70,5 +70,10 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [ ] Windows CI regression build and installer, collect results. Hardware checks unavailable.
 - [x] Second candidate: exact endpoint ID from pinned JUCE WASAPI mapping, local-only persistence (no fallback to another same-name endpoint), custom user-owned preset folder/list, configurable Ctrl+Alt+A–Z bypass, interrupted-session marker, compact rounded context menus and extra Lucide icons. Needs Windows CI verification and actual hardware hotplug.
 - [ ] Verify ordinary endpoint IDs after driver/OS upgrades; Windows 24H2 stable property not yet integrated.
-- [ ] Native OBS DSP integration/licensing, VST2 (OBS host route retained), custom preset management, hotkeys, advanced UI and voice changer.
+- [x] Third candidate: optional actual OBS Speex/no suppression/gate/upward compressor/invert polarity stages, four additional pitch/EQ effect presets, null channel protection and periodic stall detection. Mock Lua controller test passed locally (not real OBS).
+- [ ] Native OBS DSP inside standalone host, standalone VST2 licensing, duplicate built-in filter redesign, full advanced UI and AI/formant voice conversion remain.
+- [ ] Run native OBS updated script on Windows with user OBS and ReaPlugs; no copied proprietary binaries.
 - [ ] Full physical mic-to-consumer latency, headphones/USB hotplug, 30-minute hardware soak, leak isolation, CPU/RAM and installation on user PC. Keep main unchanged.
+
+- [x] First cloud candidate 0b96972: run 52087579908 completed successfully; host, 12 layout screenshots, installer/uninstall, two JUCE VST3 editors. Synthetic memory sink 34.331 ms, all-effects 5 seconds of samples had one block >10 ms (max 11.2642 ms), tracked C++ new 0. Not a hardware pass.
+- [ ] Third build includes accelerated 1800 s sample soak and 30 s paced synthetic UI/CPU/RAM measurement; distinguish all values from physical Realtek/VB-CABLE measurements.

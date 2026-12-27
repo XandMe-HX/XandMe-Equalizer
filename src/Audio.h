@@ -86,7 +86,7 @@ struct Listener final : AudioIODeviceCallback {
                 --clickLeft;
             }
             const float s=std::clamp(value*mix,-1.f,1.f);
-            for(int ch=0;ch<num;++ch)out[ch][i]=s;
+            for(int ch=0;ch<num;++ch)if(out[ch])out[ch][i]=s;
         }
     }
 };
@@ -246,8 +246,8 @@ struct Stream final : AudioIODeviceCallback {
         lastCallback=now;
         if(period==441){
             for(int i=0;i<frames;++i){
-                nativeInput[fill]=inputs?sane(in[0][i]):0.f;
-                for(int ch=0;ch<outputs;++ch)out[ch][i]=nativeOutput[fill];
+                nativeInput[fill]=inputs&&in[0]?sane(in[0][i]):0.f;
+                for(int ch=0;ch<outputs;++ch)if(out[ch])out[ch][i]=nativeOutput[fill];
                 if(++fill==period){
                     fill=0;
                     if(!toEngine.convert(nativeInput,period,raw,N)){bad=true;raw.fill(0);}
@@ -262,14 +262,14 @@ struct Stream final : AudioIODeviceCallback {
         if(frames%N)carryMode=true;
         if(!carryMode){
             for(int off=0;off<frames;off+=N){
-                for(int i=0;i<N;++i)raw[i]=inputs?sane(in[0][off+i]):0.f;
+                for(int i=0;i<N;++i)raw[i]=inputs&&in[0]?sane(in[0][off+i]):0.f;
                 process();
-                for(int ch=0;ch<outputs;++ch)std::copy_n(result.data(),N,out[ch]+off);
+                for(int ch=0;ch<outputs;++ch)if(out[ch])std::copy_n(result.data(),N,out[ch]+off);
             }
         } else {
             for(int i=0;i<frames;++i) {
-                raw[fill]=inputs?sane(in[0][i]):0.f;
-                for(int ch=0;ch<outputs;++ch)out[ch][i]=result[fill];
+                raw[fill]=inputs&&in[0]?sane(in[0][i]):0.f;
+                for(int ch=0;ch<outputs;++ch)if(out[ch])out[ch][i]=result[fill];
                 if(++fill==N){process();fill=0;}
             }
         }

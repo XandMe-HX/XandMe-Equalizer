@@ -97,13 +97,14 @@ int main(int argc,char** argv) try {
     c=Config{}; c.order[1]=c.order[0]; check(!valid(c),"duplicate filter rejected");
     c=Config{}; c.bands[3].q=0; check(!valid(c),"invalid Q rejected");
     c=Config{}; c.value[Gate]=std::numeric_limits<float>::infinity();check(!valid(c),"invalid threshold rejected");
-    for (int i=0;i<11;++i) check(valid(preset(i)),"factory preset");
+    for (int i=0;i<presetCount;++i) check(valid(preset(i)),"factory preset");
     check(!preset(4).active(Gate)&&preset(4).value[TrimGain]>=6&&preset(4).value[Denoise]<20,"quiet speech path");
     check(!preset(5).active(Gate)&&preset(5).value[Click]==100,"keyboard preset");
     for(int i:{4,5,8,9,10}){
         auto vocal=preset(i);
         check(!vocal.active(Denoise)&&!vocal.active(Gate)&&!vocal.active(Click)&&!vocal.active(Expander)&&vocal.order[vocal.count-1]==Limit,"natural path");
     }
+    check(preset(11).active(VoicePitch)&&preset(11).value[VoicePitch]>0&&preset(13).value[VoicePitch]<0&&!preset(14).active(VoicePitch),"creative pitch and radio presets");
     check(response(alone(Notch),3200)<-30,"manual feedback notch");
     check(response(alone(Optical),1000,.7f)<-5,"opto level");
     check(response(alone(Upward),1000,.01f)>3,"quiet sustain");

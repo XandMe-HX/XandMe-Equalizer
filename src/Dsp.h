@@ -55,7 +55,7 @@ inline Config preset(int p) {
         {-3,-1,1,-1.5f,-1,0,1,2,1.5f,.5f},{0,0,0,0,0,0,0,0,0,0},
         {-3,-2,0,-1,0,1,2,1,0,0},{-4,-2,-1,-1,0,0,1,1.5f,-2,-3},
         {-4,-3,-1,-2,-1,0,1,1,-1,-1},{-3,-2,0,-1,0,0,1,1,0,-1}};
-    p=std::clamp(p,0,10);
+    p=std::clamp(p,0,14);
     for(int i=0;i<10;++i) c.bands[i].gain=curves[p<8?p:3][i];
     // A partial mix preserves consonants even if RNNoise classifies speech as noise.
     c.enabled[Gate]=false;c.value[Denoise]=32;c.value[Gate]=-65;
@@ -82,8 +82,18 @@ inline Config preset(int p) {
             c.value[Limit]=-2;
         }
     }
+    if(p>=11){
+        // These are creative pitch/EQ effects, not realistic voice conversion.
+        c.enabled[Optical]=false;c.enabled[Upward]=false;
+        c.enabled[VoicePitch]=p!=14;c.value[VoicePitch]=p==11?3.f:p==12?-3.f:p==13?-6.f:0.f;
+        c.value[TrimGain]=0;c.value[Limit]=-3;
+        if(p==14){c.enabled[Comp]=true;c.value[Comp]=-24;c.ratio=4;
+            c.bands[1].gain=-12;c.bands[2].gain=-9;c.bands[3].gain=-5;c.bands[6].gain=5;c.bands[8].gain=-9;c.bands[9].gain=-12;
+        }
+    }
     return c;
 }
+inline constexpr int presetCount=15;
 inline bool within(float v,float lo,float hi) { return v>=lo && v<=hi; }
 inline bool valid(const Config& c) {
     if(c.count<0 || c.count>Max || !within(c.attack,1,100)||!within(c.release,20,1000)||!within(c.ratio,1,12)) return false;

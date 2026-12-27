@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, revision/0.5.0]
-    paths: ['CMakeLists.txt', 'src/**', 'tests/**', 'cmake/**', 'packaging/**', 'scripts/**']
+    paths: ['CMakeLists.txt', 'src/**', 'tests/**', 'cmake/**', 'packaging/**', 'scripts/**', 'obs/**']
 permissions:
   contents: read
 concurrency:

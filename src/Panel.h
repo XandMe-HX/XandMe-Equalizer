@@ -77,7 +77,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         left.presets.onChange=[this]{
             int selected=left.presets.getSelectedId();
             if(selected>=100){int index=selected-100;if(index<int(customPresets.size()))loadPreset(customPresets[index],selected);return;}
-            int p=left.presets.getSelectedItemIndex();if(p<0||p>=11)return;
+            int p=left.presets.getSelectedItemIndex();if(p<0||p>=presetCount)return;
             remember();Config next=preset(p);
             for(int n=0;n<cfg.count;++n){
                 int id=cfg.order[n];if(id<Builtins)continue;
@@ -118,6 +118,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 if(ensureAudio()&&!audio.listen.enabled)syncMonitor();
             }else {
                 audio.listen.enabled=false;audio.listen.flush=true;
+                if(audio.clip.state<Clip::PlayA){Stream::closeDevice(audio.monitor);audio.listen.error=false;}
                 say(uiText("Monitor mati","Monitor off"));
             }
             activity();
@@ -135,7 +136,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(!test)reloadPresets();
         if(!hasVst()){
             auto current=session.encode(false);
-            for(int i=0;i<11;++i){
+            for(int i=0;i<presetCount;++i){
                 Session item;item.cfg=preset(i);
                 if(item.encode(false)==current){left.presets.setSelectedId(i+1,dontSendNotification);break;}
             }
@@ -245,7 +246,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         activity();
     }
     void reopen(){
-        audio.stop();pending=false;meterTick=0;
+        audio.stop();pending=false;meterTick=0;lastCheck=Time::getMillisecondCounterHiRes();checkpoint=audio.blocks.load();
         audio.mic=chosenName(session.mic,session.micId,true);
         audio.cable=chosenName(session.cable,session.cableId,false);
         audio.headphones=monitorEndpoint;
@@ -447,7 +448,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             script.revealToUser();
             AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Rantai asli OBS","Native OBS chain"),
                 String(uiText("Di OBS, buka Alat > Skrip > + dan pilih XandMe-OBS.lua dari folder yang terbuka.\n\n","In OBS choose Tools > Scripts > + and select XandMe-OBS.lua from the folder shown.\n\n"))
-                + uiText("Pilih sumber mikrofon fisik tanpa filter. Tekan Pasang 6 filter + slot VST 2.x. Buka Filter OBS, pilih ReaComp di XM 05b dan tekan Open Plugin Interface.\n\n","Choose an unfiltered mic. Add the six filters and VST2 slot. Open OBS Filters, choose ReaComp in XM 05b and click Open Plugin Interface.\n\n")
+                + uiText("Pilih sumber mikrofon fisik tanpa filter. Tekan Pasang rantai + VST 2.x. Buka Filter OBS, pilih ReaComp di XM 05b dan tekan Open Plugin Interface.\n\n","Choose an unfiltered mic. Add the native chain and VST2 slot. Open OBS Filters, choose ReaComp in XM 05b and click Open Plugin Interface.\n\n")
                 + uiText("Gunakan satu jalur audio. Hentikan audio XandMe saat memakai rantai asli di OBS. Editor VST2 berjalan di OBS.","Use one audio path. Stop XandMe audio while using the native OBS chain. The VST2 editor runs in OBS."),
                 uiText("Mengerti","Got it"),p.getComponent());
         });
@@ -505,7 +506,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         left.presets.clear(dontSendNotification);
         left.presets.addItemList(Left::factoryNames(),1);
         if(!customPresets.empty())left.presets.addSectionHeading(uiText("Preset kustom","Custom presets"));
-        int selection=previous>0&&previous<=11?previous:0;
+        int selection=previous>0&&previous<=presetCount?previous:0;
         for(int i=0;i<int(customPresets.size());++i){
             left.presets.addItem(customPresets[i].getFileNameWithoutExtension(),100+i);
             if(customPresets[i]==selectedFile)selection=100+i;
@@ -707,10 +708,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             const int period=animation>=0?16:scanning||(audio.io&&audio.visible.load())?(session.motion==0?33:session.motion==1?50:100):320;
             if(period!=getTimerInterval())startTimer(period);
         }
-        if(now-lastCheck>=2000||listChanged){
-            lastCheck=now;
-            bool lost=wantsAudio&&(!audio.io||audio.bad.load()||!audio.io->isPlaying()||audio.blocks.load()==checkpoint);
-            bool refreshList=listChanged||lost;checkpoint=audio.blocks.load();
+        const bool periodic=now-lastCheck>=2000;
+        if(periodic||listChanged){
+            if(periodic)lastCheck=now;
+            bool lost=wantsAudio&&(!audio.io||audio.bad.load()||!audio.io->isPlaying()||(periodic&&audio.blocks.load()==checkpoint));
+            bool refreshList=listChanged||lost;
+            if(periodic)checkpoint=audio.blocks.load();
             if(refreshList||resolveMonitor()!=monitorEndpoint)devices();
             if(session.followSystem&&session.light==Desktop::getInstance().isDarkModeActive())setTheme(!session.light);
             bool cableDefault=false;
