@@ -16,6 +16,12 @@ struct Clip {
         else if(prev==Recording)state.compare_exchange_strong(prev,End);
         else if(prev==Begin)state.compare_exchange_strong(prev,length>0?Ready:Idle);
     }
+    bool requestPlayback(int mode) noexcept {
+        if(mode!=PlayA&&mode!=PlayB)return false;
+        int current=state.load();
+        if(current!=Ready&&current!=PlayA&&current!=PlayB)return false;
+        return state.compare_exchange_strong(current,current==mode?Ready:mode);
+    }
     void capture(const Block& a,const Block& b) noexcept {
         int s=state.load();
         if(s==Begin){
@@ -23,7 +29,7 @@ struct Clip {
             length=0;s=Recording;
         }
         if(s==Recording){
-            int n=length.load();raw[n]=a;wet[n]=b;length=++n;
+            int n=length.load();if(n<0||n>=capacity){state=Ready;return;}raw[n]=a;wet[n]=b;length=++n;
             if(n==capacity)state=Ready;
         } else if(s==End)state=Ready;
     }
@@ -55,7 +61,7 @@ struct Listener final : AudioIODeviceCallback {
         if(flush.exchange(false)){
             // Only the consumer discards queued blocks while capture is running.
             for(int n=0;n<12&&fifo.pop(current);++n){}
-            current.fill(0);renderSize=frameSize;offset=renderSize;clock.reset();primed=false;clickLeft=0;
+            current.fill(0);renderSize=frameSize;offset=renderSize;clock.reset();primed=false;clickLeft=0;played=0;
         }
         if(tick.exchange(false)&&enabled.load())clickLeft=168;
         const float mix=std::clamp(volume.load(std::memory_order_relaxed),0.f,1.f);

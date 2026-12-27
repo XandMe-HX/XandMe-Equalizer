@@ -154,11 +154,14 @@ int main(int argc,char** argv) try {
     track=true;pipeline.run(*wire,input,true);track=false;
     check(input[0]==0&&allocations==0,"isolated pipeline one block priming, no new");
     PluginPacket packet;check(wire->input.pop(packet)&&packet.samples==dry,"plugin request");
-    packet.samples.fill(.5f);wire->output.push(packet);input=dry;
+    packet.samples.fill(.5f);packet.processed=true;wire->output.push(packet);input=dry;
     track=true;pipeline.run(*wire,input,true);track=false;
     check(input[0]==.5f&&allocations==0,"matching worker output, no new");
     input.fill(.3f);pipeline.run(*wire,input,false);
     check(input==dry&&pipeline.missed==1,"worker missing output uses aligned dry");
+    // A worker busy with its editor/state must not falsely count a dry block as processed.
+    PluginPacket busy{pipeline.next-1,{},false};busy.samples.fill(.7f);wire->output.push(busy);
+    input.fill(.4f);pipeline.run(*wire,input,true);check(input[0]==.3f&&pipeline.missed==2,"busy plugin falls back to aligned dry");
     pipeline.suspend();input=dry;pipeline.run(*wire,input,false);
     check(input[0]==0,"bypass/re-enable clears prior audio");
     // Simulate independent output clocks for 30 minutes; no wall-clock wait.

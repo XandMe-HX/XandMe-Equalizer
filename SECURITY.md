@@ -11,3 +11,5 @@
 - Untuk laporan bug privasi atau keamanan, gunakan kanal privat pemilik repo. Hindari menyertakan rekaman, kredensial, dan preset berisi data pribadi.
 - Koleksi adegan OBS dapat berisi URL pribadi maupun pengaturan plugin. Impor lokal menerima JSON hingga 8 MiB, maksimal 64 tingkat dan 128 filter pada sumber audio yang dibaca. Pengurai hanya memakai nilai filter numerik terpilih dan nama dasar plugin untuk pratinjau. Tidak menjalankan skrip, membuka URL, memuat pustaka, atau mengirim state plugin dari JSON ke plugin. Jangan unggah koleksi adegan pribadi ke repo.
 - Pilihan mic disaring kembali pada saat sesi dimulai. Penyaringan nama endpoint dan pengecekan output utama Windows tidak bisa mendeteksi semua perangkat yang diubah namanya, rute khusus tiap aplikasi, kebocoran akustik, atau monitoring dari aplikasi lain.
+
+Local VST3 recall stores the path chosen by the user in local session state only; portable preset import ignores path attributes. Recall requires a deliberate click and isolated scan before selection. Trust applies to the selected plugin and its future file contents; the worker is crash-isolated, not an OS security sandbox.

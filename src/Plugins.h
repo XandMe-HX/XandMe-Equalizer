@@ -138,15 +138,16 @@ struct LocalPlugin {
         audio.setSize(channels,N);midi.ensureSize(8192);fx=std::move(p);
         return {};
     }
-    void process(Block& b) noexcept {
-        if(!fx||failed.load(std::memory_order_relaxed))return;
+    bool process(Block& b) noexcept {
+        if(!fx||failed.load(std::memory_order_relaxed))return false;
         audio.clear();midi.clear();
         for(int i=0;i<std::min(2,fx->getTotalNumInputChannels());++i)audio.copyFrom(i,0,b.data(),N);
         try {fx->processBlock(audio,midi);}
-        catch(...){failed.store(true);return;}
+        catch(...){failed.store(true);return false;}
         const float* l=audio.getReadPointer(0);
         const float* r=audio.getReadPointer(fx->getTotalNumOutputChannels()>1?1:0);
         for(int i=0;i<N;++i)b[i]=sane((l[i]+r[i])*.5f);
+        return true;
     }
     void show() {
         if(!fx)return;
@@ -173,6 +174,7 @@ struct PluginWorker final : private Timer,private Thread {
         try{
             if(plugin.load(formats,desc).isNotEmpty())return fail();
             if(x.initialSize)plugin.fx->setStateInformation(x.state.data(),int(x.initialSize));
+            x.latencySamples.store(unsigned(std::max(0,plugin.fx->getLatencySamples())),std::memory_order_release);
         }catch(...){return fail();}
         startThread();startTimer(20);
         x.status.store(1,std::memory_order_release);return true;
@@ -181,7 +183,8 @@ struct PluginWorker final : private Timer,private Thread {
         PluginPacket work;
         while(!threadShouldExit()){
             if(!ipc.exchange->input.pop(work)){Thread::sleep(1);continue;}
-            if(std::unique_lock<std::mutex> lock(control,std::try_to_lock);lock.owns_lock())plugin.process(work.samples);
+            work.processed=false;
+            if(std::unique_lock<std::mutex> lock(control,std::try_to_lock);lock.owns_lock())work.processed=plugin.process(work.samples);
             ipc.exchange->output.push(work);
         }
     }
@@ -199,6 +202,7 @@ struct PluginWorker final : private Timer,private Thread {
             }catch(...){x.stateSize=PluginExchange::stateLimit+1;}
             x.revision.fetch_add(1,std::memory_order_release);
         }
+        if(std::unique_lock<std::mutex> lock(control,std::try_to_lock);lock.owns_lock()&&plugin.fx)x.latencySamples.store(unsigned(std::max(0,plugin.fx->getLatencySamples())),std::memory_order_release);
         if(plugin.failed)x.status.store(2,std::memory_order_release);
     }
 };
@@ -210,6 +214,7 @@ struct PluginSlot {
     std::atomic<unsigned> missed{0};
     bool statePending=false;unsigned pendingRevision=0;
     bool loaded() const noexcept {return ipc.exchange!=nullptr;}
+    unsigned latencySamples() const noexcept {return loaded()?ipc.exchange->latencySamples.load(std::memory_order_acquire):0;}
     void reset(){ipc.close();pipeline={};failed=false;missed=0;statePending=false;}
     String load(AudioPluginFormatManager&,const PluginDescription& d,const MemoryBlock& initial={}){
         reset();auto token=Uuid().toString().toLowerCase();

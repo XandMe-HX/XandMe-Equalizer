@@ -117,6 +117,16 @@ inline int visualCheck(File path) {
         a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
         if(a.clip.state!=Clip::Ready||monitorL[0]!=0)return 45;
     }
+    a.listen.reset();a.clip.wet[0].fill(.25f);
+    if(!a.clip.requestPlayback(Clip::PlayA))return 111;
+    a.listen.flush=true;a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,64,{});
+    if(std::abs(monitorL[63]-.123f*.20f)>1.e-6f)return 112;
+    if(!a.clip.requestPlayback(Clip::PlayB))return 113;
+    a.listen.flush=true;a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,64,{});
+    if(std::abs(monitorL[63]-.25f*.20f)>1.e-6f)return 114;
+    if(!a.clip.requestPlayback(Clip::PlayB))return 115;
+    a.listen.flush=true;a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,64,{});
+    if(monitorL[63]!=0||a.clip.state!=Clip::Ready)return 116;
     a.listen.enabled=true;a.listen.volume=.16f;
     if(!a.listen.fifo.push(a.raw)||!a.listen.fifo.push(a.raw))return 70;
     a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});

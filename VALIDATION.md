@@ -100,3 +100,11 @@ Source `ae9066d7c8c60832e41e92b9122756d7f359867e`, [run 52098179973](https://git
 - Artifact 17972271826 SHA-256 `a9b6e2f6929669d15e95f4a1e7b57fd88363f510ec77346820adeba563fc9b27`; unsigned installer SHA-256 `cb87df1b3051b73cbda0832549d0025677ce5e4cbedb9c726ce946de7f09853d`; host executable SHA-256 `0f1953becd8e45a116e188759594841e1ea01c2868a5d9466feb18564e46f545`. Artifact archive downloaded and extracted; host matches separately uploaded host artifact.
 - Not stable: physical Realtek/IM headphone/VB-CABLE end-to-end audio and hotplug, actual OBS/ReaPlugs, RVC AI/runtime, standalone VST2, direct APO, full localization and all decorative motion effects still pending. Single-mic DSP cannot guarantee keyboard/mouse separation or acoustic echo cancellation. No installation or deletion on user's laptop. Repository currently public, main and Releases unchanged.
 - Verified candidate ZIP for owner saved separately, SHA-256 `c213b0da286751e92ab1d0a6b17cc099f11a66313af46d7527da792f86b89f1c`, 16,343,989 bytes; archive integrity and included installer digest checked. No external release was created.
+
+### Final paced 0.7.0 result
+- Job 161092659735 of run 52098179973 completed successfully: 1800.01 s synthetic wall-clock DSP; maximum block time 6.7402 ms; zero blocks >=10 ms and zero observed scalar C++ new calls. This closes the preceding pending cloud test, not the hardware gate.
+
+### 0.8.0 consolidated patch
+- Local C++ monitor jitter test passed: 180,000 blocks per case at 44.1/48 kHz, +/-2000 ppm; queue 2–4. Diff whitespace check passed.
+- New regression assertions cover worker busy dry fallback, local-only VST3 path, and A/B playback stop/switch mid-block. Windows execution pending; no new installer accepted until CI passes.
+- Existing RNNoise/SpeexDSP and DSP kernel preserved. Plugin-reported latency is diagnostic only, not automatic delay compensation. RVC action loads an installed compatible VST3; no model, GPU runtime or voice-conversion performance verified.

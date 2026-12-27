@@ -104,4 +104,15 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Feature-candidate source b479694d passed host build and screenshot checks; visual review found parsing of negative tab indices, so do not distribute that build.
 - [x] Correct tab ID parsing and add automated all-six-tab glyph checks; strengthen real worker round-trip verification.
 - [x] Final source ae9066d7: [Windows run 52098179973](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52098179973); build job, two fixture worker round trips, screenshots, installer and uninstall verified.
-- [ ] Latest 30-minute wall-clock synthetic DSP paced job still running; physical-device acceptance, external plugin tests and full feature list still pending.
+- [x] Latest 30-minute wall-clock synthetic DSP paced job 161092659735 passed: 1800.01 s, max 6.7402 ms, zero late and scalar allocations.
+- [ ] Physical-device acceptance, external plugin tests and full feature list still pending.
+
+## 0.8.0 — consolidated cloud regression fixes
+- [x] Preserve 0.7 candidate; work on separate branch without touching laptop.
+- [x] Correct plugin busy/failure acknowledgement and report plugin latency.
+- [x] Preserve local trusted plugin path separately from portable preset; explicit rescan only.
+- [x] Keep factory preset plugin placement before limiter and reject stale removed restore slots.
+- [x] Enable stopping and switching A/B mid-block, native settings fade, add installed RVC VST3 chooser.
+- [x] Local monitor clock jitter stress, static diff checks.
+- [ ] Windows compile, regression, plugin sandbox fixtures, screenshots, uninstall and paced DSP on 0.8 exact source.
+- [ ] Physical endpoint/OBS/ReaPlugs/RVC and hardware acceptance; no stable release until verified.

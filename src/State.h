@@ -2,7 +2,7 @@
 #include "Audio.h"
 #include <deque>
 namespace xm {
-struct Recall {String name,uid;MemoryBlock state;};
+struct Recall {String name,uid;MemoryBlock state;String localPath;};
 struct Session {
     Config cfg=preset(0);
     std::array<Recall,plugins> saved;
@@ -50,6 +50,7 @@ struct Session {
                 const auto& s=saved[id-Builtins];
                 e->setAttribute("uid",s.uid);e->setAttribute("name",s.name);
                 e->setAttribute("data",s.state.toBase64Encoding());
+                if(local&&s.localPath.isNotEmpty())e->setAttribute("localPath",s.localPath);
             }
         }
         return root.toString();
@@ -113,6 +114,12 @@ struct Session {
                 if(id>=Builtins){
                     auto& s=next.saved[id-Builtins];
                     s.name=e->getStringAttribute("name");s.uid=e->getStringAttribute("uid");
+                    if(local){
+                        auto path=e->getStringAttribute("localPath");
+                        if(path.length()<=4096&&File::isAbsolutePath(path)&&!path.startsWith("\\")){
+                            File f(path);if(f.hasFileExtension("vst3"))s.localPath=f.getFullPathName();
+                        }
+                    }
                     String state=e->getStringAttribute("data");
                     if(s.uid.isEmpty()||s.uid.length()>1024||s.name.length()>256||!state.containsChar('.'))return false;
                     auto prefix=state.upToFirstOccurrenceOf(".",false,false);
@@ -138,10 +145,11 @@ struct Session {
 };
 inline bool stateChecks(){
     Session a,b; a.cfg=preset(2);a.cfg.bands[5].gain=4.5f;a.mic="private name";a.micId="private endpoint";
-    a.cfg.order[a.cfg.count++]=Builtins;a.saved[0]={"Example","Plugin-test",MemoryBlock("test",4)};
-    if(!b.decode(a.encode(false),false)||b.mic.isNotEmpty()||b.micId.isNotEmpty()||b.cfg.bands[5].gain!=4.5f||b.saved[0].state!=a.saved[0].state)return false;
+    a.cfg.order[a.cfg.count++]=Builtins;a.saved[0]={"Example","Plugin-test",MemoryBlock("test",4),"C:\\Plugins\\Example.vst3"};
+    if(a.encode(false).contains("localPath")||!b.decode(a.encode(false),false)||b.saved[0].localPath.isNotEmpty()||b.mic.isNotEmpty()||b.micId.isNotEmpty()||b.cfg.bands[5].gain!=4.5f||b.saved[0].state!=a.saved[0].state)return false;
+    if(!b.decode(a.encode(true),false)||b.saved[0].localPath.isNotEmpty())return false;
     a.bypassKey='H';a.monitorVolume=87;a.closeToTray=true;a.monitorKey='L';a.findKey='F';a.labels[Eq]="Studio";a.english=true;a.rawMonitor=true;a.motion=2;a.cfg.echoDelay=220;a.cfg.gateHold=180;a.light=true;
-    if(!b.decode(a.encode(true),true)||b.micId!="private endpoint"||b.bypassKey!='H'||b.monitorVolume!=87||!b.closeToTray||b.monitorKey!='L'||b.findKey!='F'||b.labels[Eq]!="Studio"||!b.english||!b.rawMonitor||b.motion!=2||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180)return false;
+    if(!b.decode(a.encode(true),true)||b.saved[0].localPath!=a.saved[0].localPath||b.micId!="private endpoint"||b.bypassKey!='H'||b.monitorVolume!=87||!b.closeToTray||b.monitorKey!='L'||b.findKey!='F'||b.labels[Eq]!="Studio"||!b.english||!b.rawMonitor||b.motion!=2||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180)return false;
     Session old;
     old.cfg.count=1;old.cfg.order[0]=Builtins;old.saved[0]=a.saved[0];
     auto xml=old.encode(false).replace("schema=\"5\"","schema=\"2\"").replace("id=\""+String(Builtins)+"\"","id=\"13\"");

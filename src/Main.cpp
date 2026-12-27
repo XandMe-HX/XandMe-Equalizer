@@ -3,7 +3,7 @@ namespace xm {
 class Window final : public DocumentWindow {
 public:
     Panel* panel=nullptr;
-    Window():DocumentWindow("XandMe Equalizer  0.7.0",colour::base,allButtons) {
+    Window():DocumentWindow("XandMe Equalizer  0.8.0",colour::base,allButtons) {
         setUsingNativeTitleBar(true);setResizable(true,true);setResizeLimits(800,398,4096,2304);
         setIcon(trayLogo());
         panel=new Panel;
@@ -54,7 +54,7 @@ class Application final : public JUCEApplication {
     bool ownsMarker=false;
 public:
     const String getApplicationName() override {return "XandMe Equalizer";}
-    const String getApplicationVersion() override {return "0.7.0";}
+    const String getApplicationVersion() override {return "0.8.0";}
     bool moreThanOneInstanceAllowed() override {return true;} // the same binary is used for isolated probes
     void initialise(const String&) override {
         auto args=getCommandLineParameterArray();
@@ -80,7 +80,7 @@ public:
         if(!firstProcess()){quit();return;}
         auto marker=home().getChildFile("running.marker");
         const bool interrupted=marker.existsAsFile();
-        ownsMarker=marker.replaceWithText("0.7.0 session active\n");
+        ownsMarker=marker.replaceWithText("0.8.0 session active\n");
         {Session preferences;if(preferences.load(Session::settings(),true))englishUI=preferences.english;}
         window=std::make_unique<Window>();tray=std::make_unique<Tray>(*window);
         if(interrupted)window->panel->say(uiText("Sesi sebelumnya berakhir tanpa penutupan normal. Audio belum dinyalakan.","Previous session did not close normally. Audio has not started."),true);

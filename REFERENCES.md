@@ -52,3 +52,8 @@ Versi build dikunci di CMake. Tautan berikut diperiksa saat penyusunan proyek.
 - Microsoft Win32: CreateFileMapping / MapViewOfFile (pagefile-backed shared memory), Job Objects and JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE. Host uses bounded x64 lock-free atomic exchange, worker uses ordinary process privileges (not a security sandbox).
 - [Microsoft Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects), [Creating Named Shared Memory](https://learn.microsoft.com/en-us/windows/win32/memory/creating-named-shared-memory).
 - [RVC Realtime VST official guide](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/main/RVCRealtimeVST/README.en.md): optional external VST3 (not bundled or verified). Third-party editor uses WebView2; XandMe itself remains native. External runtime, licensed voice model, hardware and latency require separate tests.
+
+### 0.8.0
+- JUCE AudioProcessor latency API: https://docs.juce.com/master/classjuce_1_1AudioProcessor.html (getLatencySamples; reported latency not measured end-to-end).
+- RVC project's own VST guide: https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/main/RVCRealtimeVST/README.en.md (external installation; not bundled).
+- OBS VST host source: https://github.com/obsproject/obs-studio/tree/master/plugins/obs-vst (external OBS bridge; no standalone VST2 SDK added).
