@@ -411,7 +411,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         for(int i=0;i<plugins;++i)if(audio.rack.slots[i].loaded()){
             MemoryBlock state;
             if(audio.rack.slots[i].state(state))session.saved[i].state=std::move(state);
-            else say(uiText("State VST3 melebihi 1 MiB. Setelan plugin ini tidak disimpan.","Plugin state exceeds 1 MiB and was not saved."),true);
+            else say(uiText("State VST3 tidak dapat disimpan (timeout, proses gagal, atau batas 1 MiB).","VST3 state unavailable (timeout, worker failure, or 1 MiB limit)."),true);
         }
     }
     void editThreeBand(int id){
@@ -915,7 +915,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             }
             if(wantsAudio&&wantsMonitor&&audio.io&&!audio.listen.enabled&&monitorEndpoint.isNotEmpty())syncMonitor();
             activity();
-            for(auto& slot:audio.rack.slots){slot.poll();if(slot.failed)say(uiText("VST3 gagal diproses. Lepas plugin dari rantai.","VST3 worker failed. Dry fallback is active; reload or remove the plugin."),true);}
+            for(auto& slot:audio.rack.slots){slot.poll();if(slot.failed)say(uiText("Worker VST3 gagal; suara asli diteruskan. Muat ulang atau hapus plugin.","VST3 worker failed. Dry fallback is active; reload or remove the plugin."),true);}
         }
         if(!audio.visible.load()||(!preview&&!audio.io))return;
         if(++ticks>=4){activity();ticks=0;}

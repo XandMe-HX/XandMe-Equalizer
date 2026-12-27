@@ -73,6 +73,10 @@ inline int visualCheck(File path) {
     // Settings surfaces must fit at the smallest supported logical size.
     ui.setSize(910,432);ui.settings();
     auto& prefs=static_cast<Panel::SettingsSurface&>(*ui.settingsOverlay);
+    for(int tab=0;tab<6;++tab){
+        auto* theme=dynamic_cast<Theme*>(&ui.getLookAndFeel());const int icon=Theme::settingsIcon(prefs.tabs[tab].getComponentID());
+        if(!theme||icon<0||!theme->glyphs.shapes[icon]||!theme->invertedGlyphs.shapes[icon])return 92;
+    }
     for(bool light:{true,false})for(int page=0;page<6;++page){
         ui.setTheme(light);prefs.showPage(page);
         for(auto* c:prefs.fields)if(!prefs.getLocalBounds().contains(c->getBounds()))return 90;

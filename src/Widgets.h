@@ -122,12 +122,16 @@ struct Theme final : LookAndFeel_V4 {
             if(focus){g.setColour(base);g.drawRoundedRectangle(r.reduced(2),14,1);}
         }else glass(g,r,fill.withMultipliedAlpha(b.isEnabled()?1.f:.48f),15,focus);
     }
+    static int settingsIcon(const String& id){
+        constexpr int icons[]={3,9,6,12,11,8};
+        if(!id.startsWith("pref-tab-")||id.length()!=10)return -1;
+        const int index=int(id[9])-'0';return index>=0&&index<6?icons[index]:-1;
+    }
     void drawButtonText(Graphics& g,TextButton& b,bool hover,bool down)override{
         auto id=b.getComponentID();
         if(id.startsWith("pref-tab-")){
-            constexpr int icons[]={3,9,15,6,11,17};
-            int index=id.getTrailingIntValue();
-            if(index>=0&&index<6)(b.getToggleState()?invertedGlyphs:glyphs).paint(g,icons[index],16,b.getHeight()*.5f+(down?1:0));
+            const int icon=settingsIcon(id);
+            if(icon>=0)(b.getToggleState()?invertedGlyphs:glyphs).paint(g,icon,16,b.getHeight()*.5f+(down?1:0));
             g.setColour(b.getToggleState()?colour::base:colour::ink);g.setFont(font(14,true));
             g.drawFittedText(b.getButtonText(),31,0,b.getWidth()-36,b.getHeight(),Justification::centredLeft,1);return;
         }

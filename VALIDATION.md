@@ -79,3 +79,9 @@ Release gates outstanding: physical Realtek and headphone tests, stable ID acros
 - Duplicate filter parameters (including duplicate EQ bands) now persist separately in schema 5; old schema 4 presets inherit existing primary advanced settings. No laptop or main branch edits.
 - Additional local controller-only jitter simulation (verification/MonitorClockJitter.cpp), +/-2000 ppm and bounded +/-4 ms arrival jitter, 180,000 blocks per case: queues stayed 2–4 for all four cases at 44.1/48 kHz; no starvation in this model. Reproduce with `g++ -std=c++20 -O2 -Isrc verification/MonitorClockJitter.cpp -o monitor-test && ./monitor-test`.
 - Final 0.6 source run 52093943743 is now fully green: paced job 161079015471 measured 1800 s of synthetic audio in 1800.01 s, peak block time 4.6369 ms, zero >=10 ms blocks, zero observed scalar C++ new calls. Both independent 0.6 pace runs passed. Hardware remains untested.
+### Initial 0.7 code checkpoint (89beaa49, run 52096424677)
+- Build job completed successfully, VM AMD EPYC 7763, 4 logical processors, 17,174,360,064 bytes RAM. Synthetic UI 30.004 s, 3000 blocks, CPU 2.955%, peak working set 76.80 MB, zero late blocks; hardware xrun counter unavailable (-1). Conventional built-ins only, no third-party worker CPU included.
+- Accelerated DSP processed 1800 s in 105.807 s, max 11.7705 ms, one block >=10 ms, zero scalar C++ new calls. This is not a real-time deadline pass.
+- Two JUCE fixture VST3s (GainPlugin, NoiseGatePlugin) verified isolated scan, 20 blocks, native editor confirmation and saved state (197 and 202 bytes respectively), then forced worker termination and delayed dry fallback. Invalid fixture rejected. This does not verify real ReaPlugs or RVC, nor plugin-specific processing latencies.
+- Uninstall before/after snapshots identical. Startup/exit 57/48 ms.
+- Final feature commit b479694d still requires its own Windows checks.

@@ -258,7 +258,13 @@ inline int verifyPlugin(const File& file,File report) {
     Rack r;auto& s=r.slots[0];auto error=s.load(r.formats,scan.found.front());
     if(error.isNotEmpty()){report.appendText(error);return 25;}
     Block block{},dry{};dry.fill(.12f);
-    for(int i=0;i<20;++i){block=dry;s.process(block);Thread::sleep(10);}
+    for(int i=0;i<20;++i){
+        block=dry;s.process(block);
+        const auto until=Time::getMillisecondCounterHiRes()+100;
+        while(!s.ipc.exchange->output.available()&&s.ipc.alive()&&Time::getMillisecondCounterHiRes()<until)Thread::sleep(1);
+        if(!s.ipc.exchange->output.available())return 30;
+    }
+    if(s.missed.load()!=0)return 30; // response matched in each of 19 non-priming blocks; not a 10 ms deadline benchmark.
     MemoryBlock state;if(!s.state(state))return 26;
     s.show();for(int i=0;i<100&&s.ipc.exchange->editorStatus.load()==0;++i)Thread::sleep(10);s.poll();
     if(s.failed||!s.ipc.alive()||s.ipc.exchange->editorStatus.load()!=1)return 26;
@@ -270,7 +276,7 @@ inline int verifyPlugin(const File& file,File report) {
     s.poll();if(!s.failed)return 27;
     block=dry;s.process(block);block=dry;s.process(block);
     if(block!=dry)return 28;
-    report.appendText(s.desc.name+" isolated scan + 20 blocks + confirmed native editor + state bytes="+String((int)state.getSize())+" + forced worker termination + dry fallback\n");
+    report.appendText(s.desc.name+" isolated scan + 20 worker round trips + confirmed native editor + state bytes="+String((int)state.getSize())+" + forced worker termination + dry fallback\n");
     return 0;
 }
 }
