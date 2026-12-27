@@ -643,7 +643,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             for(int i=0;i<int(scan.found.size());++i)m.addItem(i+10,scan.found[i].name+" | "+scan.found[i].manufacturerName);
         }
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&vst),[p=self()](int id){
-            if(!p||!id)return;
+            if(!p)return;
+            if(!id){if(!p->scanning)p->restoreSlot=-1;return;}
             if(id==3){p->scan.cancel();p->scanning=false;p->restoreSlot=-1;p->say(uiText("Pemindaian dibatalkan","Scan cancelled"));}
             else if(id<=2)p->choosePlugin(id==2,-1);
             else if(id-10<int(p->scan.found.size()))p->activate(p->scan.found[id-10]);

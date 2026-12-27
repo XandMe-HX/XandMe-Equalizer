@@ -71,7 +71,7 @@ struct Listener final : AudioIODeviceCallback {
                 if(mode==Clip::PlayA||mode==Clip::PlayB){
                     if(played<clip.length) {
                         current=(mode==Clip::PlayA?clip.raw:clip.wet)[played++];
-                    } else {current.fill(0);played=0;clip.state=Clip::Ready;}
+                    } else {current.fill(0);played=0;clip.state.compare_exchange_strong(mode,Clip::Ready);}
                     primed=false;renderSize=frameSize;clock.reset();
                 }else{
                     played=0;

@@ -127,7 +127,8 @@ inline int visualCheck(File path) {
     if(!a.clip.requestPlayback(Clip::PlayB))return 115;
     a.listen.flush=true;a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,64,{});
     if(monitorL[63]!=0||a.clip.state!=Clip::Ready)return 116;
-    a.listen.enabled=true;a.listen.volume=.16f;
+    // Start the independent FIFO test on a fresh block, not the partial silence left by A/B stop.
+    a.listen.reset();a.listen.enabled=true;a.listen.volume=.16f;
     if(!a.listen.fifo.push(a.raw)||!a.listen.fifo.push(a.raw))return 70;
     a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
     if(std::abs(monitorL[111]-.123f*.16f)>1.e-6f||monitorL[111]!=monitorR[111])return 71;
