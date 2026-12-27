@@ -87,7 +87,7 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 ## 0.6.0 — cloud-only revision
 - [x] Carry forward 0.5.0 candidate on an isolated branch; no changes to installed laptop.
 - [x] Implement additional DSP stages, pinned SpeexDSP, bounded independent filter instances, schema migration and targeted regression tests.
-- [ ] Build and test Windows in GitHub Actions, package only if checks pass.
-- [ ] Improve the settings workspace; verify DPI and control paths.
-- [ ] Run paced synthetic 30-minute stress independently of desktop build.
+- [x] Windows build, core checks, VST3 fixtures and uninstall passed; packaged a cloud candidate (not stable).
+- [x] Native settings workspace and geometry/screenshot checks; complete icon/animation polish remains.
+- [ ] Paced synthetic 30-minute stress running independently: https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52093943743; final result pending.
 - [ ] Hardware acceptance later: physical mic/headphones, VB-CABLE, actual OBS/ReaPlugs, feedback/latency, manual listening.

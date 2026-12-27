@@ -57,3 +57,14 @@ Release gates outstanding: physical Realtek and headphone tests, stable ID acros
 - Native, category-based settings surface. Language changes apply after restarting as in 0.5.0.
 - Windows CI includes a separate wall-clock 30-minute synthetic DSP job. This does not verify actual Realtek, headphones, virtual cable or hardware underruns.
 - 0.6.0 has not yet passed acceptance. Do not promote to stable or overwrite the 0.5.0 installed version until CI and physical-device tests are reviewed.
+
+### Verified cloud checkpoint
+- Code: `df975347df693d4a3d361901a95308f057b70dfc`; [Windows run 52093943743](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52093943743).
+- Build job completed successfully: 72 PASS lines in core.log, 1/1 CTest suite, geometry checks, dark/light screenshot grid (12 workspace + 12 settings images), both VST3 fixtures (GainPlugin and NoiseGatePlugin scan, instantiate, 20 blocks, editor and state), malformed VST3 rejected, NSIS package and clean uninstall (before.json byte-identical to after.json). Inspecting the screenshot grids did not reveal overlap; settings remain relatively plain and the toggle caption says “Aktif” even when off.
+- VM: Intel Xeon Platinum 8573C, 4 logical processors, approximately 16 GiB memory. 30.011 s synthetic GUI benchmark, 3001 blocks, 2.369% averaged process CPU, 78.52 MB sampled peak working set, 0 late blocks, hardware XRun unavailable. No active endpoints were enumerated.
+- Accelerated DSP: 1800 s audio in 177.872 s, 13.0841 ms maximum block, 1 block >=10 ms, zero observed scalar C++ new calls, finite output. Not an all-clear on real-time deadlines or C heap allocation.
+- Conventional chain, 44.1 kHz memory sink: 34.331 ms additional internal delay; RNNoise only 19.979 ms at 48 kHz. This is not an end-to-end hardware latency measurement and does not include creative stages stacked with both suppressors.
+- Window visible 49 ms, normal exit 63 ms, exit code 0.
+- Installer SHA-256 `cd402750cd57abebe6192ae8f010ec8b9dfbf40c9404d0964faac997f83dcfd7`; artifact `17970626786` (ZIP digest `5261ec2ee1aed3b882319e0c4aecf07fd01992dfc61305a65f62dc5d1516e92b`). Candidate only, unsigned. No stable release or installation on the user's laptop.
+- Paced DSP job started and continues independently on GitHub Actions; result not yet verified at checkpoint.
+- Known remaining: actual microphone/monitor/VB-CABLE/hotplug/OBS and ReaPlugs, runtime third-party plugin crash isolation, complete per-instance advanced parameters, adaptive monitor drift, full localization and requested animation polish, AI voice conversion, direct physical microphone effects without a virtual endpoint, licensing decision before broader distribution.
