@@ -35,3 +35,9 @@ Versi build dikunci di CMake. Tautan berikut diperiksa saat penyusunan proyek.
 - [Kode resmi obs-vst](https://github.com/obsproject/obs-studio/blob/33.0.3/plugins/obs-vst/obs-vst.cpp) untuk daftar DLL, kondisi plugin dan tombol editor.
 - [Penyusunan filter dan callback libobs](https://github.com/obsproject/obs-studio/blob/33.0.3/libobs/obs-source.c) dan [API skrip OBS](https://docs.obsproject.com/scripting).
 - Skrip pendamping karya proyek dirilis dengan GPL-2.0-or-later. OBS, ReaPlugs, SDK VST2 dan VB-CABLE tidak didistribusikan bersama installer. Pengolahan mandiri XandMe menggunakan JUCE dan RNNoise. Mode skrip menggunakan filter serta antarmuka plugin milik OBS di proses OBS.
+
+
+## Cloud revision 27 December 2026
+- [Microsoft: Deploying Audio Processing Objects](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/deploying-audio-processing-objects): system-wide user-mode effects are driver-package components, not a plain WASAPI application's replacement microphone. Windows 11 APO packaging requires AudioProcessingObject INF class. No APO or Realtek modifications in this candidate.
+- [Microsoft: Endpoint ID Strings](https://learn.microsoft.com/en-us/windows/win32/coreaudio/endpoint-id-strings): endpoint IDs distinguish identical friendly names. Windows 11 24H2 stable IDs may persist across driver updates. Persist actual opaque IDs only after verifying exact device binding.
+- [Microsoft: WASAPI Loopback Recording](https://learn.microsoft.com/en-gb/windows/win32/coreaudio/loopback-recording): render loopback captures playback, not microphone isolation. Not used as the microphone input.

@@ -25,22 +25,44 @@ struct ObsPreset {
     static bool isMic(const var& src){
         return src["id"].toString().startsWith("wasapi_input_capture")&&!bool(src["muted"]);
     }
-    bool parse(const String& data){
-        if(data.isEmpty()||data.length()>8*1024*1024||!bounded(data))return false;
-        var root;
-        if(JSON::parse(data,root).failed()||!root.isObject())return false;
-        var mic;
+    static bool rootFrom(const String& data,var& root){
+        return data.isNotEmpty()&&data.length()<=8*1024*1024&&bounded(data)
+            &&JSON::parse(data,root).wasOk()&&root.isObject();
+    }
+    static Array<var> captures(const var& root){
+        Array<var> found;
+        auto put=[&](const var& src){
+            if(found.size()>=128||!isMic(src))return;
+            const auto uuid=src["uuid"].toString();
+            if(uuid.isNotEmpty())for(const auto& previous:found)
+                if(previous["uuid"].toString()==uuid)return;
+            found.add(src);
+        };
+        for(int i=1;i<=6;++i)put(root[Identifier("AuxAudioDevice"+String(i))]);
+        if(auto* sources=root["sources"].getArray())for(auto& src:*sources)put(src);
+        return found;
+    }
+    static StringArray sourceNames(const String& data){
+        var root;if(!rootFrom(data,root))return {};
+        StringArray names;
+        for(const auto& src:captures(root)){
+            auto name=src["name"].toString().removeCharacters("\r\n\t").trim().substring(0,80);
+            names.add(name.isEmpty()?String(uiText("Mikrofon ","Microphone "))+String(names.size()+1):name);
+        }
+        return names;
+    }
+    bool parse(const String& data,int sourceIndex=0){
+        var root;if(!rootFrom(data,root))return false;
+        effects.clear();external.clear();skipped.clear();desktop=false;
+        auto available=captures(root);
+        if(sourceIndex<0||sourceIndex>=available.size())return false;
+        auto mic=available[sourceIndex];
         for(int i=1;i<=6;++i){
-            auto capture=root[Identifier("AuxAudioDevice"+String(i))];
-            if(!mic.isObject()&&isMic(capture))mic=capture;
             auto playback=root[Identifier("DesktopAudioDevice"+String(i))];
             if(playback.isObject()&&!bool(playback["muted"]))desktop=true;
         }
-        if(auto* sources=root["sources"].getArray())for(auto& src:*sources){
-            if(!mic.isObject()&&isMic(src))mic=src;
+        if(auto* sources=root["sources"].getArray())for(auto& src:*sources)
             if(src["id"].toString().startsWith("wasapi_output_capture")&&!bool(src["muted"]))desktop=true;
-        }
-        if(!mic.isObject())return false;
         auto* filters=mic["filters"].getArray();
         if(!filters||filters->size()>128)return false;
         cfg=Config{};cfg.enabled.fill(false);cfg.count=0;
@@ -95,6 +117,8 @@ struct ObsPreset {
 };
 inline bool obsChecks(){
     ObsPreset p,q;
+    const String multiple=R"obs({"sources":[{"name":"First","id":"wasapi_input_capture","filters":[{"id":"gain_filter","settings":{"db":1}}]},{"name":"Second","id":"wasapi_input_capture","filters":[{"id":"gain_filter","settings":{"db":7}}]},{"name":"Desktop","id":"wasapi_output_capture","filters":[]}]})obs";
+    if(ObsPreset::sourceNames(multiple).size()!=2||!q.parse(multiple,1)||q.cfg.value[TrimGain]!=7||q.parse(multiple,2))return false;
     return p.parse(R"obs({"DesktopAudioDevice1":{"id":"wasapi_output_capture","filters":[{"id":"compressor_filter"}]},"AuxAudioDevice1":{"id":"wasapi_input_capture","filters":[{"id":"gain_filter","settings":{"db":6}},{"id":"noise_suppress_filter","settings":{}},{"id":"expander_filter","settings":{"threshold":-48,"ratio":3}},{"id":"vst_filter","settings":{"plugin_path":"C:/Vst/ReaEQ.dll"}},{"id":"limiter_filter","settings":{"threshold":-3}}]}})obs")
         &&p.desktop&&p.cfg.count==4&&p.cfg.value[TrimGain]==6&&p.cfg.value[Expander]==-48&&p.cfg.expandRatio==3&&p.cfg.value[Limit]==-3
         &&p.cfg.index(Comp)<0&&p.external.size()==1&&p.external[0]=="ReaEQ.dll"

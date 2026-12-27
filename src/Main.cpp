@@ -3,7 +3,7 @@ namespace xm {
 class Window final : public DocumentWindow {
 public:
     Panel* panel=nullptr;
-    Window():DocumentWindow("XandMe Equalizer  0.4.0",colour::base,allButtons) {
+    Window():DocumentWindow("XandMe Equalizer  0.5.0",colour::base,allButtons) {
         setUsingNativeTitleBar(true);setResizable(true,true);setResizeLimits(800,398,4096,2304);
         setIcon(trayLogo());
         panel=new Panel;
@@ -18,6 +18,7 @@ public:
     void conceal(){panel->audio.visible=false;setVisible(false);}
     void restore(){setMinimised(false);panel->audio.visible=true;setVisible(true);toFront(true);panel->activity();}
     void closeButtonPressed() override{
+        if(panel&&panel->session.closeToTray){conceal();return;}
         if(panel){panel->audio.visible=false;panel->wantsAudio=false;panel->scan.cancel();panel->audio.stop();}
         JUCEApplication::quit();
     }
@@ -47,7 +48,7 @@ class Application final : public JUCEApplication {
     std::unique_ptr<Measurement> bench;
 public:
     const String getApplicationName() override {return "XandMe Equalizer";}
-    const String getApplicationVersion() override {return "0.4.0";}
+    const String getApplicationVersion() override {return "0.5.0";}
     bool moreThanOneInstanceAllowed() override {return true;} // the same binary is used for isolated probes
     void initialise(const String&) override {
         auto args=getCommandLineParameterArray();
@@ -78,7 +79,7 @@ public:
             window->panel->entrance();
         }
     }
-    void systemRequestedQuit() override {if(window)window->closeButtonPressed();else if(bench)bench->closeButtonPressed();else quit();}
+    void systemRequestedQuit() override {if(window)quit();else if(bench)bench->closeButtonPressed();else quit();}
     void shutdown() override {
         cleanup();bench.reset();tray.reset();window.reset();LookAndFeel::setDefaultLookAndFeel(nullptr);
     }

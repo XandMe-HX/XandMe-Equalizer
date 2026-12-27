@@ -9,7 +9,7 @@ inline int visualCheck(File path) {
     if(!microphoneName("Microphone (Realtek(R) Audio)")||!microphoneName("Headset Microphone")
        ||microphoneName("Stereo Mix (Realtek)")||microphoneName("CABLE Output (Microphone)")
        ||microphoneName("Desktop Audio")||microphoneName("Microphone Loopback")||microphoneName("Speakers"))return 63;
-    if(!obsChecks())return 64;
+    if(!obsChecks()||!monitorName("Headphones (Realtek)")||monitorName("CABLE Output")||monitorName("VoiceMeeter Input"))return 64;
     if(!path.createDirectory().wasOk())return 32;
     {
         englishUI=true;
@@ -81,7 +81,21 @@ inline int visualCheck(File path) {
     if(!a.listen.fifo.push(a.raw)||!a.listen.fifo.push(a.raw))return 70;
     a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
     if(std::abs(monitorL[111]-.123f*.16f)>1.e-6f||monitorL[111]!=monitorR[111])return 71;
+    // Mute and full-volume bounds, including in the middle of a block.
+    a.listen.reset();a.listen.enabled=true;a.listen.volume=1.f;
+    Block loud{};loud.fill(.90f);
+    a.listen.fifo.push(loud);a.listen.fifo.push(loud);
+    a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,64,{});
+    if(std::abs(monitorL[63]-.9f)>1.e-6f)return 81;
+    a.listen.enabled=false;
+    a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,64,{});
+    if(monitorL[0]!=0.f||monitorL[63]!=0.f)return 82;
+    a.listen.reset();a.listen.enabled=true;a.listen.volume=0.f;
+    a.listen.fifo.push(loud);a.listen.fifo.push(loud);
+    a.listen.audioDeviceIOCallbackWithContext(nullptr,0,monitorOut,2,N,{});
+    if(monitorL[100]!=0.f)return 83;
     a.listen.enabled=false;a.listen.reset();
+    a.clip.record();a.clip.record();if(a.clip.state!=Clip::Ready)return 84;
     a.cfg.bypass=false;a.cfg.enabled.fill(false);a.cfg.enabled[TrimGain]=true;a.cfg.value[TrimGain]=6;
     a.listen.enabled=true;Block heard{};
     for(bool rawMode:{true,false}){

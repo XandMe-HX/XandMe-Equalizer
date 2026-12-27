@@ -209,9 +209,9 @@ public:
         if(!c.active(Optical))optoGain=1;
         if(!c.active(Upward))lift=1;
         if(!c.active(Notch))notch=Biquad{};
-        if(!c.active(Denoise)) hasWet=false;
+        if(!c.active(Denoise)||c.value[Denoise]==0) hasWet=false;
         if(!c.active(RoomEcho))delayCount=0;
-        if(c.bypass) return;
+        if(c.bypass){for(auto& x:b)x=std::clamp(x,-1.f,1.f);return;}
         for(int n=0;n<c.count;++n) {
             const int id=c.order[n]; if(!c.enabled[id]) continue;
             float v=c.value[id];
@@ -234,7 +234,7 @@ public:
                 case High: high.set(High,{v,0,.7071f});high.process(b);break;
                 case Hum: hum.set(Hum,{50,0,v});hum.process(b);break;
                 case Click: soften(b,v*.01f);break;
-                case Denoise: denoise(b,v*.01f);break;
+                case Denoise: if(v>0)denoise(b,v*.01f);break;
                 case Tail: {
                     // A conservative downward expander for quiet decays, not AEC.
                     float r=rms(b);tail=std::max(r,tail*.957f);

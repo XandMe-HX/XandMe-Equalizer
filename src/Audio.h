@@ -12,10 +12,14 @@ struct Clip {
         int prev=state.load();
         if(prev==Idle||prev==Ready)state.compare_exchange_strong(prev,Begin);
         else if(prev==Recording)state.compare_exchange_strong(prev,End);
+        else if(prev==Begin)state.compare_exchange_strong(prev,length>0?Ready:Idle);
     }
     void capture(const Block& a,const Block& b) noexcept {
         int s=state.load();
-        if(s==Begin){length=0;state=Recording;s=Recording;}
+        if(s==Begin){
+            if(!state.compare_exchange_strong(s,Recording))return;
+            length=0;s=Recording;
+        }
         if(s==Recording){
             int n=length.load();raw[n]=a;wet[n]=b;length=++n;
             if(n==capacity)state=Ready;
@@ -29,20 +33,28 @@ struct Listener final : AudioIODeviceCallback {
     std::atomic<float> volume{.20f};
     Block current{};
     int offset=N,played=0,frameSize=N,clickLeft=0;
-    std::atomic<bool> tick{false};
+    std::atomic<bool> tick{false},flush{false};
     bool primed=false;
     explicit Listener(Clip& c):clip(c){}
     void reset(){
-        fifo.clear();tick=false;clickLeft=0;frameSize=N;current.fill(0);offset=N;played=0;primed=false;error=false;
+        fifo.clear();tick=false;flush=false;clickLeft=0;frameSize=N;current.fill(0);offset=N;played=0;primed=false;error=false;
         if(clip.state>=Clip::PlayA)clip.state=Clip::Ready;
     }
-    void audioDeviceAboutToStart(AudioIODevice* dev) override {frameSize=dev&&dev->getCurrentSampleRate()==44100.?441:N;offset=frameSize;}
+    void audioDeviceAboutToStart(AudioIODevice* dev) override {
+        frameSize=dev&&dev->getCurrentSampleRate()==44100.?441:N;
+        offset=frameSize;played=0;primed=false;clickLeft=0;flush=true;
+    }
     void audioDeviceStopped() override {error=true;}
     void audioDeviceError(const String&) override {error=true;}
     void audioDeviceIOCallbackWithContext(const float*const*,int,float*const* out,int num,int samples,
                                          const AudioIODeviceCallbackContext&) override {
+        if(flush.exchange(false)){
+            // Only the consumer discards queued blocks while capture is running.
+            for(int n=0;n<12&&fifo.pop(current);++n){}
+            current.fill(0);offset=frameSize;primed=false;clickLeft=0;
+        }
         if(tick.exchange(false)&&enabled.load())clickLeft=168;
-        const float mix=volume.load(std::memory_order_relaxed);
+        const float mix=std::clamp(volume.load(std::memory_order_relaxed),0.f,1.f);
         for(int i=0;i<samples;++i){
             if(offset>=frameSize){
                 int mode=clip.state.load();
@@ -63,17 +75,29 @@ struct Listener final : AudioIODeviceCallback {
             float x=float(offset++)*N/frameSize;
             int j=std::min(int(x),N-1);
             float value=current[j]+(current[std::min(j+1,N-1)]-current[j])*(x-j);
+            if(clip.state!=Clip::PlayA&&clip.state!=Clip::PlayB&&!enabled.load(std::memory_order_relaxed)){
+                // Mute the current partial live block immediately, not only at
+                // the next FIFO read. A/B still works with live listening off.
+                value=0;clickLeft=0;
+            }
             if(clickLeft>0){
                 value+=.055f*(clickLeft/168.f)*std::sin(.19f*clickLeft);
                 --clickLeft;
             }
-            const float s=std::clamp(value*mix,-.65f,.65f);
+            const float s=std::clamp(value*mix,-1.f,1.f);
             for(int ch=0;ch<num;++ch)out[ch][i]=s;
         }
     }
 };
 inline bool cableName(const String& s) {
     return s.containsIgnoreCase("CABLE") && (s.containsIgnoreCase("Input")||s.containsIgnoreCase("VB-Audio"));
+}
+// Never send live monitoring to a known virtual loopback/mixer endpoint.
+inline bool monitorName(const String& name){
+    if(name.trim().isEmpty())return false;
+    for(const char* s:{"cable","voicemeeter","loopback","stereo mix","virtual output","stream mix"})
+        if(name.containsIgnoreCase(s))return false;
+    return true;
 }
 // A recording endpoint may still expose a desktop mix. Never select a
 // virtual cable, loopback or render mix as a microphone, even from a saved session.
@@ -129,7 +153,7 @@ struct Stream final : AudioIODeviceCallback {
         if(dev){dev->stop();dev->close();dev.reset();}
     }
     void stop(){
-        closeDevice(io);closeDevice(monitor);listen.reset();
+        listen.enabled=false;closeDevice(io);closeDevice(monitor);listen.reset();
         if(clip.state!=Clip::Idle) clip.state=clip.length>0?Clip::Ready:Clip::Idle;
         commands.clear();scope.clear();input=0;output=0;bad=false;
         raw.fill(0);result.fill(0);fill=0;carryMode=false;dsp.reset();lastCallback={};
@@ -162,27 +186,33 @@ struct Stream final : AudioIODeviceCallback {
         period=int(io->getCurrentSampleRate()/100);
         // Touch the model's code and weights before the first real-time callback.
         // Discard the whole temporary state so no calibration signal reaches the user.
-        if(c.active(Denoise)){
+        try {
+        if(c.active(Denoise)&&c.value[Denoise]>0){
             Engine warm;Config noiseOnly;noiseOnly.enabled.fill(false);noiseOnly.enabled[Denoise]=true;
             Block samples{};
             for(int i=0;i<N;++i)samples[i]=float(.1*std::sin(2*pi*i/240));
             warm.run(noiseOnly,samples);
         }
         dsp=std::make_unique<Engine>();
+        } catch(const std::exception&) {
+            stop();return uiText("Inisialisasi DSP gagal. Audio tidak dijalankan.","DSP initialization failed. Audio was not started.");
+        }
         io->start(this);
         if(!io->isPlaying()){stop();return uiText("Mikrofon gagal dimulai","Could not start microphone");}
         return {};
     }
     String openMonitor() {
+        if(!type||!monitorName(headphones)||headphones==cable)return uiText("Pilih headphone untuk mendengar tes","Select headphones to hear the test");
         if(monitor&&monitor->isPlaying()&&monitor->getName()==headphones)return {};
-        if(!type||headphones.isEmpty()||cableName(headphones)||headphones==cable)return uiText("Pilih headphone untuk mendengar tes","Select headphones to hear the test");
         closeDevice(monitor);
         monitor.reset(type->createDevice(headphones,{}));
         if(!monitor)return uiText("Perangkat monitor tidak ada","Monitor device unavailable");
         BigInteger channels;channels.setBit(0);if(monitor->getOutputChannelNames().size()>1)channels.setBit(1);
         auto err=monitor->open({},channels,0.,N);
         if(err.isNotEmpty()||(monitor->getCurrentSampleRate()!=44100.&&monitor->getCurrentSampleRate()!=rate)){monitor->close();err=monitor->open({},channels,rate,N);}
-        if(err.isNotEmpty()){closeDevice(monitor);return uiText("Cek headphone 48 kHz. ","Check 48 kHz headphone support. ")+err;}
+        if(err.isNotEmpty()||(monitor->getCurrentSampleRate()!=44100.&&monitor->getCurrentSampleRate()!=rate)){
+            closeDevice(monitor);return uiText("Cek headphone 44,1/48 kHz. ","Check headphone 44.1/48 kHz support. ")+err;
+        }
         listen.error=false;monitor->start(&listen);
         if(!monitor->isPlaying()){closeDevice(monitor);return uiText("Monitor tidak bisa diputar","Cannot start monitor");}
         return {};

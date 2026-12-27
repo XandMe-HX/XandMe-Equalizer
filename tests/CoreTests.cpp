@@ -76,6 +76,9 @@ int main(int argc,char** argv) try {
     for(int i=0;i<100;++i) e.run(c,b);
     check(std::all_of(b.begin(),b.end(),[](auto x){return std::abs(x)<1e-6f;}),"silence");
     b.fill(.37f); c.bypass=true; e.run(c,b); check(b[100]==.37f,"exact bypass");
+    b.fill(16.f);e.run(c,b);check(b[0]==1.f,"bypass output bounds");
+    c=alone(Denoise);c.value[Denoise]=0;b.fill(.04f);e.run(c,b);
+    check(b[0]==.04f&&b[N-1]==.04f,"zero RNNoise mix has no delay");
     c=alone(Eq); c.bands[5]={1000,6,1};
     check(std::abs(response(c,1000)-6)<0.05,"EQ gain at 1 kHz");
     check(std::abs(response(c,60))<.1,"EQ selectivity");

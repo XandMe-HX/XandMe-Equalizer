@@ -2,7 +2,7 @@
 
 Aplikasi mikrofon Windows 11 x64 untuk suara di Discord, game, dan OBS. C++20, JUCE, WASAPI shared 44,1/48 kHz dengan DSP 48 kHz. Tidak mengubah level atau driver Realtek. Lihat [hasil validasi](VALIDATION.md) sebelum memasang versi uji.
 
-## Mulai dari sini · 0.3.1
+## Mulai dari sini · 0.5.0 (kandidat uji)
 
 Untuk bicara pelan, pasang earphone dan pilih **Suara pelan**. Pilih keluaran dengar yang benar, lalu klik **Dengar langsung**. Tombol itu bisa memulai mikrofon dari kondisi mati. Volume monitor mulai dari 20% dan tidak mengubah penguatan yang dikirim ke kabel. **Mulai audio** dan **Hentikan audio** ada di tengah bawah. Tombol X keluar penuh. Minimalkan menyimpan jendela di taskbar. Menu **Lanjutan** menyediakan mode tray, kucing yang bereaksi terhadap suara keluaran, dan bunyi klik opsional khusus monitor.
 

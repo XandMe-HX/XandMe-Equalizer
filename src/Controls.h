@@ -173,7 +173,7 @@ struct Left final : Component {
         for(Component* c:std::array<Component*,11>{&mic,&output,&phones,&presets,&route,&load,&save,&rec,&a,&b,&monitor})addAndMakeVisible(*c);
         addAndMakeVisible(volume);addAndMakeVisible(source);
         source.setTooltip(uiText("Ganti suara asli atau hasil filter di headphone. Keluaran virtual tetap diproses.","Switch headphone playback between raw and filtered. Virtual output stays processed."));
-        setup(volume,uiText("Volume monitor dan tes","Monitor and test volume"),1,65,1," %");
+        setup(volume,uiText("Volume monitor dan tes","Monitor and test volume"),0,100,1," %");
         volume.setValue(20,dontSendNotification);
         route.setComponentID("link");
         mic.setTooltip(uiText("Pilih mikrofon fisik. Sumber audio desktop disaring.","Select a physical microphone. Desktop sources are excluded."));

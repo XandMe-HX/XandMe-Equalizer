@@ -61,3 +61,13 @@ Pada 1366×768 skala 150% sebuah kontrol monitor melewati batas gulir panel kiri
 - [x] OBS 33.0.3 offline stereo 128/480 samples and ReaComp, ReaEQ, ReaXComp state save. Editors still unverified in OBS.
 - [ ] Realtek stopped at 635.955 s, exit 51, CPU 4.779%, peak 123.39 MB, one xrun from first sample. Repeat full 1800 s.
 - [ ] Remote disconnected after starting signed VB-CABLE setup. Check endpoints and physical Windows playback before any further setup. Verify virtual path, live headphones, hotplug, cleanup and remaining UI work before stable release.
+
+
+## 0.5.0 cloud revision · 27 Dec 2026
+Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; no access to user's laptop. Repository currently public, no user files or recording data, no stable release before hardware acceptance.
+- [x] Audit 0.4.0 source and existing CI. Capture and monitor currently use name-based JUCE WASAPI, no direct physical mic substitution.
+- [x] Candidate patch: persistent 0–100 monitor volume, explicit monitor intent across stream restarts, safe consumer queue flush/mute, reconnect selected monitor, record cancellation, defensive DSP start and rate checks, OBS source selection, optional close to tray, zero RNNoise mix bypass and bounded global bypass.
+- [ ] Windows CI regression build and installer, collect results. Hardware checks unavailable.
+- [ ] Stable endpoint ID binding: do not infer identities from duplicate friendly names. Investigate JUCE endpoint mapping or separate tested native adapter.
+- [ ] Native OBS DSP integration/licensing, VST2 (OBS host route retained), custom preset management, hotkeys, advanced UI and voice changer.
+- [ ] Full physical mic-to-consumer latency, headphones/USB hotplug, 30-minute hardware soak, leak isolation, CPU/RAM and installation on user PC. Keep main unchanged.
