@@ -145,3 +145,5 @@ Source `ae9066d7c8c60832e41e92b9122756d7f359867e`, [run 52098179973](https://git
 - Exact paced job 161702568723 passed 1800.01 s, max 7.0256 ms, zero >=10 ms and zero observed scalar C++ new calls. Synthetic, not device underruns.
 - Exact isolated APO job 161702568196 passed two streams at both sample rates, abrupt writer failure and 30.00 ms lab ring transport.
 - Next change: actual NSIS staging/promotion/rollback (test-only failure injection never bundled in dist), refusal for unknown files, running-app close on update. Windows tests pending. No actual signed APO package, endpoint registration, or physical acceptance.
+
+- Upgrade/RVC checkpoint e95d815616ac8a518c894750ec69b2507e80567b, [run 52294164650](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52294164650), isolated directmic job 161724767100 SUCCESS: both sample rates, two instances, fail-dry, 30.00 ms correlation 1.000. Local DirectMicWire tests and candidate release gate (strict exit 1) passed. Installer transaction and RVC native editor exact-source Windows checks are running; do not claim pass until completed.

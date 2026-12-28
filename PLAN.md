@@ -162,3 +162,7 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Record explicit signed-package and hardware gate in every candidate archive.
 - [ ] Componentized signed APO package and activation manager require physical endpoint inventory and signature; no signing bypass.
 - [ ] Final physical acceptance, installer including verified APO, actual RVC inference and remaining UI feature polish.
+
+- [x] Local release gate rejects unverified production build; direct wire tests repeated successfully.
+- [x] Exact new isolated APO 52294164650 / 161724767100 passed.
+- [ ] Await exact new Windows installer upgrade/rollback and RVC diagnostic results.
