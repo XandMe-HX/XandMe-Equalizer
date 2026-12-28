@@ -139,3 +139,6 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [ ] Expanded isolated APO test: deterministic-noise ring delay and abrupt writer termination, plus generated source modification notice.
 - [x] Actual isolated abrupt writer death and delay test passed: 30.00 ms, correlation 1.000. This is transport only.
 - [x] Handle a publisher tick arriving up to 50 ms ahead of the host read, matching upstream tolerance; reset the existing resampler at each publisher generation. Local regression passed.
+- [x] Expanded isolated APO test passed; generated source includes modification notice. Exact source 7156876 and its lab job verified.
+- [x] Refresh header indicator and status dialog on direct bridge readiness transitions, without changing DSP.
+- [ ] Final Windows run 52242007348 (source f5069fd57d15779f0083389ac9aa8590d93246a5): full build and 30-minute paced test must finish and be reviewed before packaging.
