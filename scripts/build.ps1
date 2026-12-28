@@ -9,7 +9,7 @@ function Invoke-BuildStep {
 }
 if(!$FixturesOnly){
 Invoke-BuildStep cmake @('-S','.','-B','build','-A','x64','-DXM_DESKTOP=ON','-DXM_FIXTURES=ON')
-Invoke-BuildStep cmake @('--build','build','--config','Release','--target','core_tests','--parallel','3')
+Invoke-BuildStep cmake @('--build','build','--config','Release','--target','core_tests','directmic_tests','--parallel','3')
 Invoke-BuildStep ctest @('--test-dir','build','-C','Release','-V','--output-log','dist/core.log')
 
 Copy-Item -LiteralPath build/Release/core_tests.exe -Destination dist/

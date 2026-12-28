@@ -57,3 +57,9 @@ Versi build dikunci di CMake. Tautan berikut diperiksa saat penyusunan proyek.
 - JUCE AudioProcessor latency API: https://docs.juce.com/master/classjuce_1_1AudioProcessor.html (getLatencySamples; reported latency not measured end-to-end).
 - RVC project's own VST guide: https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/main/RVCRealtimeVST/README.en.md (external installation; not bundled).
 - OBS VST host source: https://github.com/obsproject/obs-studio/tree/master/plugins/obs-vst (external OBS bridge; no standalone VST2 SDK added).
+
+## 0.9 Direct Mic
+- Onion Board upstream commit ce710deb73896186b8c9a1c9b2027d0968f4de26: https://github.com/Onion-Alien/onion-board/tree/ce710deb73896186b8c9a1c9b2027d0968f4de26
+- Exact GPL-3.0 source and license in third_party/onion-board; obmic.cpp blob 66295fbb56bf43081db75f97f282be8c37dc3428, testhost.cpp blob 10d151d34aeb78b0da5e2ff5407bb8b116805a50. Build-time namespace and CLSID changes only, no DSP algorithm modifications; not an endorsed Onion Board release. See tools/prepare_directmic.py.
+- Protocol source engine/mic/directmic.py and engine/mic/micring.py (ring layout, clean mic, replace mode, clock sync and fail-dry).
+- Microsoft APO design https://learn.microsoft.com/windows-hardware/drivers/audio/implementing-audio-processing-objects ; APOProcess requirements https://learn.microsoft.com/windows/win32/api/audioenginebaseapo/nf-audioenginebaseapo-iaudioprocessingobjectrt-apoprocess ; Windows 11 deployment https://learn.microsoft.com/windows-hardware/drivers/dashboard/deploying-audio-processing-objects . Production signing and endpoint attachment remain a distinct gate.

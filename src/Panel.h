@@ -104,10 +104,14 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             session.mic=left.mic.getText();session.micId=endpointId(session.mic,true);reopen();
         };
         left.output.onChange=[this]{
-            session.cable=left.output.getSelectedId()>1?left.output.getText():String{};
+            session.directMic=left.output.getSelectedId()==2;
+            session.cable=left.output.getSelectedId()>2?left.output.getText():String{};
             session.cableId=endpointId(session.cable,false);reopen();
         };
-        left.route.onClick=[] {URL("https://vb-audio.com/Cable/").launchInDefaultBrowser();};
+        left.route.onClick=[this]{
+            if(session.directMic)AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Direct Mic",uiText("APO eksperimental memerlukan pemasangan dan verifikasi administrator terpisah. Belum ada pengubah driver otomatis. Pilih Tes lokal untuk menguji.","Experimental APO needs separate administrator provisioning and verification. No automatic driver changes. Choose Local test to check."));
+            else URL("https://vb-audio.com/Cable/").launchInDefaultBrowser();
+        };
         start.onClick=[this]{session.guided=true;wantsAudio=!wantsAudio;if(!wantsAudio)wantsMonitor=false;reopen();};
         left.volume.setValue(session.monitorVolume,dontSendNotification);
         audio.listen.volume=float(session.monitorVolume)*.01f;
@@ -218,6 +222,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         auto inputs=audio.type->getDeviceNames(true),outputs=audio.type->getDeviceNames(false);
         auto& l=left;l.mic.clear(dontSendNotification);l.output.clear(dontSendNotification);l.phones.clear(dontSendNotification);
         l.output.addItem(uiText("Tes lokal","Local test"),1);
+        l.output.addItem(uiText("Direct Mic (APO uji)","Direct Mic (APO test)"),2);
         l.phones.addItem(uiText("Bawaan Windows","Windows default"),1);
         restoreEndpoint(session.mic,session.micId,true);
         restoreEndpoint(session.cable,session.cableId,false);
@@ -243,18 +248,19 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         l.phones.setTooltip(monitorEndpoint.isEmpty()?uiText("Pilih output fisik","Choose a physical output"):monitorEndpoint);
         set(l.mic,session.mic,session.micId,true);
         if(session.headphones.isEmpty()&&session.headphonesId.isEmpty())l.phones.setSelectedId(1,dontSendNotification);else set(l.phones,session.headphones,session.headphonesId,false);
-        if(session.cable.isEmpty()&&session.cableId.isEmpty())l.output.setSelectedId(1,dontSendNotification);else set(l.output,session.cable,session.cableId,false);
+        if(session.directMic)l.output.setSelectedId(2,dontSendNotification);else if(session.cable.isEmpty()&&session.cableId.isEmpty())l.output.setSelectedId(1,dontSendNotification);else set(l.output,session.cable,session.cableId,false);
         activity();
     }
     void reopen(){
         audio.stop();pending=false;meterTick=0;lastCheck=Time::getMillisecondCounterHiRes();checkpoint=audio.blocks.load();
         audio.mic=chosenName(session.mic,session.micId,true);
-        audio.cable=chosenName(session.cable,session.cableId,false);
+        audio.directMode=session.directMic;audio.micEndpoint=session.micId;
+        audio.cable=session.directMic?String{}:chosenName(session.cable,session.cableId,false);
         audio.headphones=monitorEndpoint;
         String error;
         if(wantsAudio){
             if(!audio.type||!audio.type->getDeviceNames(true).contains(audio.mic)||
-              ((session.cable.isNotEmpty()||session.cableId.isNotEmpty())&&audio.cable.isEmpty()))
+              (!session.directMic&&(session.cable.isNotEmpty()||session.cableId.isNotEmpty())&&audio.cable.isEmpty()))
                 error=uiText("Menunggu perangkat yang dipilih. Periksa sambungan atau pilih perangkat lain.","Waiting for the device. Check its connection or select another device.");
             else error=audio.start(cfg);
             if(error.isEmpty()&&wantsMonitor)error=activateMonitor();
@@ -264,7 +270,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             plot.levels.fill(0);plot.ring.fill(0);plot.repaint();meters.repaint();
         }
         if(error.isNotEmpty())say(error,true);
-        else say(!wantsAudio?uiText("Audio berhenti","Audio stopped"):session.cable.isEmpty()?uiText("Tes lokal aktif | Suara belum dikirim ke aplikasi lain","Local test active | Audio stays in this app"):uiText("Aktif | Pilih CABLE Output di Discord atau OBS","Active | Select CABLE Output in Discord or OBS"));
+        else say(!wantsAudio?uiText("Audio berhenti","Audio stopped"):session.directMic?uiText("Direct Mic: menunggu sinyal bersih APO","Direct Mic: waiting for clean APO signal"):session.cable.isEmpty()?uiText("Tes lokal aktif | Suara belum dikirim ke aplikasi lain","Local test active | Audio stays in this app"):uiText("Aktif | Pilih CABLE Output di Discord atau OBS","Active | Select CABLE Output in Discord or OBS"));
         start.setButtonText(wantsAudio?uiText("Hentikan audio","Stop audio"):uiText("Mulai audio","Start audio"));
         activity();repaint(0,0,getWidth(),54);
     }
@@ -297,6 +303,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         auto state=audio.clip.state.load();
         bool active=audio.io&&audio.io->isPlaying();
         bool ready=!preview&&(active||session.mic.isNotEmpty());
+        left.route.setButtonText(session.directMic?uiText("Status Direct Mic","Direct Mic status"):uiText("Opsi VB-CABLE","VB-CABLE option"));
         left.monitor.setEnabled(!preview&&(wantsMonitor||(ready&&monitorEndpoint.isNotEmpty())));
         left.monitor.setToggleState(wantsMonitor,dontSendNotification);
         left.volume.setEnabled(!preview);
@@ -913,7 +920,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             if(refreshList||resolveMonitor()!=monitorEndpoint)devices();
             if(session.followSystem&&session.light==Desktop::getInstance().isDarkModeActive())setTheme(!session.light);
             bool cableDefault=false;
-            if(audio.type&&wantsAudio&&session.cable.isNotEmpty()&&audio.io){
+            if(audio.type&&wantsAudio&&!session.directMic&&session.cable.isNotEmpty()&&audio.io){
                 auto outs=audio.type->getDeviceNames(false);int n=audio.type->getDefaultDeviceIndex(false);
                 cableDefault=n>=0&&n<outs.size()&&outs[n]==session.cable;
             }
@@ -921,7 +928,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             else if(lost||(wantsAudio&&(!audio.type||!audio.type->getDeviceNames(true).contains(session.mic)||
                 chosenName(session.mic,session.micId,true).isEmpty()||
                 audio.mic!=chosenName(session.mic,session.micId,true)||
-                ((session.cable.isNotEmpty()||session.cableId.isNotEmpty())&&(chosenName(session.cable,session.cableId,false).isEmpty()||audio.cable!=chosenName(session.cable,session.cableId,false))))))reopen();
+                (!session.directMic&&(session.cable.isNotEmpty()||session.cableId.isNotEmpty())&&(chosenName(session.cable,session.cableId,false).isEmpty()||audio.cable!=chosenName(session.cable,session.cableId,false))))))reopen();
             if(audio.listen.error){
                 audio.listen.enabled=false;audio.listen.flush=true;
                 Stream::closeDevice(audio.monitor);audio.listen.error=false;
@@ -957,7 +964,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             auto state=Rectangle<int>(split()+174,14,124,25);
             g.setColour(ink.withAlpha(.085f));g.fillRoundedRectangle(state.toFloat(),12.5f);
             g.setColour(active?ink:muted);g.fillEllipse(float(state.getX()+11),23.f,7.f,7.f);
-            title(g,state.withTrimmedLeft(25),active?(session.cable.isEmpty()?uiText("Tes lokal","Local test"):uiText("Kabel aktif","Cable active")):uiText("Mic mati","Mic off"),14,true,active?ink:muted);
+            title(g,state.withTrimmedLeft(25),active?(session.directMic?(audio.directReady?uiText("Direct Mic aktif","Direct Mic active"):uiText("APO menunggu","APO waiting")):session.cable.isEmpty()?uiText("Tes lokal","Local test"):uiText("Kabel aktif","Cable active")):uiText("Mic mati","Mic off"),14,true,active?ink:muted);
         }
         title(g,{split()+16,add.getY()-1,164,32},uiText("Rantai filter","Filter chain"),18,true);
         if(obs.getX()-split()>280)title(g,{split()+146,add.getY()-1,110,32},String(cfg.count)+uiText(" filter"," filters"),14,false,muted);

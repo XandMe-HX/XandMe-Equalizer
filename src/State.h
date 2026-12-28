@@ -10,7 +10,7 @@ struct Session {
     std::array<String,Max> labels{};
     int monitorKey='M',findKey='K',bypassKey='B';
     int motion=1,monitorVolume=20;
-    bool closeToTray=false;
+    bool closeToTray=false,directMic=false;
     bool english=false,rawMonitor=false,followSystem=false;
     bool guided=false,light=false,pet=true,clicks=false;
     String encode(bool local) const {
@@ -22,7 +22,7 @@ struct Session {
         if(local) {
             root.setAttribute("bypassKey",bypassKey);root.setAttribute("monitorVolume",monitorVolume);root.setAttribute("closeToTray",int(closeToTray));
             root.setAttribute("monitorKey",monitorKey);root.setAttribute("findKey",findKey);
-            root.setAttribute("english",int(english));
+            root.setAttribute("english",int(english));root.setAttribute("directMic",int(directMic));
             root.setAttribute("motion",motion);root.setAttribute("rawMonitor",int(rawMonitor));root.setAttribute("system",int(followSystem));
             root.setAttribute("pet",int(pet));root.setAttribute("clicks",int(clicks));root.setAttribute("light",int(light));root.setAttribute("mic",mic);root.setAttribute("cable",cable);
             root.setAttribute("micId",micId);root.setAttribute("cableId",cableId);root.setAttribute("headphonesId",headphonesId);
@@ -64,17 +64,17 @@ struct Session {
         bool v3=root->getStringAttribute("schema")=="3";
         bool v4=root->getStringAttribute("schema")=="4";
         if(!legacy&&!v2&&!v3&&!v4&&root->getStringAttribute("schema")!="5")return false;
-        Session next;next.bypassKey=bypassKey;next.monitorVolume=monitorVolume;next.closeToTray=closeToTray;next.monitorKey=monitorKey;next.findKey=findKey;next.english=english;next.motion=motion;next.rawMonitor=rawMonitor;next.followSystem=followSystem;next.pet=pet;next.clicks=clicks;
+        Session next;next.directMic=directMic;next.bypassKey=bypassKey;next.monitorVolume=monitorVolume;next.closeToTray=closeToTray;next.monitorKey=monitorKey;next.findKey=findKey;next.english=english;next.motion=motion;next.rawMonitor=rawMonitor;next.followSystem=followSystem;next.pet=pet;next.clicks=clicks;
         if(local){
             next.bypassKey=root->getIntAttribute("bypassKey",'B');if(next.bypassKey<'A'||next.bypassKey>'Z')next.bypassKey='B';
             next.monitorVolume=std::clamp(root->getIntAttribute("monitorVolume",20),0,100);next.closeToTray=root->getBoolAttribute("closeToTray");
             next.monitorKey=root->getIntAttribute("monitorKey",'M');next.findKey=root->getIntAttribute("findKey",'K');
             if(!(next.monitorKey=='M'||next.monitorKey=='L'||next.monitorKey=='J'))next.monitorKey='M';
             if(!(next.findKey=='K'||next.findKey=='F'||next.findKey=='G'))next.findKey='K';
-            next.english=root->getBoolAttribute("english");next.motion=std::clamp(root->getIntAttribute("motion",1),0,2);
+            next.directMic=root->getBoolAttribute("directMic");next.english=root->getBoolAttribute("english");next.motion=std::clamp(root->getIntAttribute("motion",1),0,2);
             next.rawMonitor=root->getBoolAttribute("rawMonitor");next.followSystem=root->getBoolAttribute("system");
             next.pet=root->getBoolAttribute("pet",true);next.clicks=root->getBoolAttribute("clicks",false);next.light=root->getBoolAttribute("light");next.mic=root->getStringAttribute("mic");next.cable=root->getStringAttribute("cable");
-            next.micId=root->getStringAttribute("micId").substring(0,1024);next.cableId=root->getStringAttribute("cableId").substring(0,1024);next.headphonesId=root->getStringAttribute("headphonesId").substring(0,1024);
+            next.micId=root->getStringAttribute("micId").substring(0,1024);next.cableId=root->getStringAttribute("cableId").substring(0,1024);if(next.directMic){next.cable.clear();next.cableId.clear();}next.headphonesId=root->getStringAttribute("headphonesId").substring(0,1024);
             next.headphones=root->getStringAttribute("headphones");next.guided=root->getBoolAttribute("guide");
         }else{next.light=light;next.mic=mic;next.cable=cable;next.headphones=headphones;next.micId=micId;next.cableId=cableId;next.headphonesId=headphonesId;next.guided=guided;}
         auto& c=next.cfg;
@@ -148,8 +148,8 @@ inline bool stateChecks(){
     a.cfg.order[a.cfg.count++]=Builtins;a.saved[0]={"Example","Plugin-test",MemoryBlock("test",4),"C:\\Plugins\\Example.vst3"};
     if(a.encode(false).contains("localPath")||!b.decode(a.encode(false),false)||b.saved[0].localPath.isNotEmpty()||b.mic.isNotEmpty()||b.micId.isNotEmpty()||b.cfg.bands[5].gain!=4.5f||b.saved[0].state!=a.saved[0].state)return false;
     if(!b.decode(a.encode(true),false)||b.saved[0].localPath.isNotEmpty())return false;
-    a.bypassKey='H';a.monitorVolume=87;a.closeToTray=true;a.monitorKey='L';a.findKey='F';a.labels[Eq]="Studio";a.english=true;a.rawMonitor=true;a.motion=2;a.cfg.echoDelay=220;a.cfg.gateHold=180;a.light=true;
-    if(!b.decode(a.encode(true),true)||b.saved[0].localPath!=a.saved[0].localPath||b.micId!="private endpoint"||b.bypassKey!='H'||b.monitorVolume!=87||!b.closeToTray||b.monitorKey!='L'||b.findKey!='F'||b.labels[Eq]!="Studio"||!b.english||!b.rawMonitor||b.motion!=2||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180)return false;
+    a.directMic=true;a.bypassKey='H';a.monitorVolume=87;a.closeToTray=true;a.monitorKey='L';a.findKey='F';a.labels[Eq]="Studio";a.english=true;a.rawMonitor=true;a.motion=2;a.cfg.echoDelay=220;a.cfg.gateHold=180;a.light=true;
+    if(!b.decode(a.encode(true),true)||b.saved[0].localPath!=a.saved[0].localPath||!b.directMic||b.micId!="private endpoint"||b.bypassKey!='H'||b.monitorVolume!=87||!b.closeToTray||b.monitorKey!='L'||b.findKey!='F'||b.labels[Eq]!="Studio"||!b.english||!b.rawMonitor||b.motion!=2||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180)return false;
     Session old;
     old.cfg.count=1;old.cfg.order[0]=Builtins;old.saved[0]=a.saved[0];
     auto xml=old.encode(false).replace("schema=\"5\"","schema=\"2\"").replace("id=\""+String(Builtins)+"\"","id=\"13\"");

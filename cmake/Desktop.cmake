@@ -11,7 +11,7 @@ configure_file("${juce_SOURCE_DIR}/modules/juce_audio_processors_headless/format
 
 juce_add_gui_app(XandMe PRODUCT_NAME "XandMe Equalizer" COMPANY_NAME "XandMe"
     BUNDLE_ID "id.xandme.equalizer" VERSION "${PROJECT_VERSION}")
-target_sources(XandMe PRIVATE src/Main.cpp src/Windows.cpp assets/app.rc)
+target_sources(XandMe PRIVATE src/Main.cpp src/Windows.cpp src/DirectMicWin.cpp assets/app.rc)
 target_include_directories(XandMe PRIVATE assets)
 file(WRITE "${CMAKE_BINARY_DIR}/xm-version.txt" "${PROJECT_VERSION}")
 target_compile_definitions(XandMe PRIVATE XM_VERSION="${PROJECT_VERSION}" JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0

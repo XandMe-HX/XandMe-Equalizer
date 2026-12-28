@@ -172,7 +172,7 @@ struct Left final : Component {
     }
     static StringArray factoryNames(){return StringArray{"Discord","Gaming","Streaming",uiText("Rekaman","Recording"),uiText("Suara pelan","Quiet speech"),uiText("Keyboard renyah","Crisp keyboard"),uiText("Redam gema","Reduce echo"),uiText("Echo ringan","Light echo"),uiText("Bernyanyi","Singing"),uiText("Keyboard natural","Natural keyboard"),uiText("Vokal konser","Live vocal"),uiText("Nada tinggi","High pitch"),uiText("Nada rendah","Low pitch"),uiText("Suara dalam","Deep pitch"),uiText("Radio","Radio"),"Robot","Reverb",uiText("Saturasi","Saturation")};}
     Left() {
-        mic.setTitle(uiText("Mikrofon","Microphone"));output.setTitle(uiText("Keluaran virtual","Virtual output"));phones.setTitle(uiText("Headphone monitor","Monitor headphones"));presets.setTitle("Preset");
+        mic.setTitle(uiText("Mikrofon","Microphone"));output.setTitle(uiText("Jalur audio","Audio route"));phones.setTitle(uiText("Headphone monitor","Monitor headphones"));presets.setTitle("Preset");
         mic.setTextWhenNothingSelected(uiText("Pilih mikrofon","Select microphone"));phones.setTextWhenNothingSelected(uiText("Pilih headphone","Select headphones"));
         presets.addItemList(factoryNames(),1);
         presets.setTextWhenNothingSelected(uiText("Kustom","Custom"));
@@ -183,7 +183,7 @@ struct Left final : Component {
         volume.setValue(20,dontSendNotification);
         route.setComponentID("link");load.setComponentID("import");save.setComponentID("export");
         mic.setTooltip(uiText("Pilih mikrofon fisik. Sumber audio desktop disaring.","Select a physical microphone. Desktop sources are excluded."));
-        output.setTooltip(uiText("CABLE Input meneruskan suara ke CABLE Output. Pilih speaker atau headphone sebagai output Windows.","CABLE Input sends to CABLE Output. Keep Windows playback on speakers or headphones."));
+        output.setTooltip(uiText("Direct Mic memakai APO terpisah. Tes lokal tidak mengirim audio. VB-CABLE opsional.","Direct Mic uses a separately provisioned APO. Local test sends no audio. VB-CABLE is optional."));
         phones.setTooltip(uiText("Dengarkan melalui headphone untuk menghindari suara bocor ke mikrofon.","Use headphones to prevent feedback."));
         int order=1;
         for(Component* c:std::array<Component*,12>{&mic,&presets,&phones,&monitor,&volume,&rec,&a,&b,&output,&route,&load,&save})
@@ -196,7 +196,7 @@ struct Left final : Component {
             if(icon>=0)if(auto* theme=dynamic_cast<Theme*>(&getLookAndFeel()))theme->glyphs.paint(g,icon,21,float(y+11),.85f);
             int x=icon>=0?36:12;title(g,{x,y,getWidth()-x-8,22},s,14,true,colour::muted);};
         label(6,uiText("Mikrofon","Microphone"));label(68,uiText("Preset suara","Voice preset"));label(135,uiText("Dengar suara sendiri","Monitor your voice"));
-        label(262,uiText("Bandingkan suara","Compare audio"));label(363,uiText("Keluaran virtual","Virtual output"));label(465,uiText("Berkas preset","Preset files"));
+        label(262,uiText("Bandingkan suara","Compare audio"));label(363,uiText("Jalur audio","Audio route"));label(465,uiText("Berkas preset","Preset files"));
         title(g,{12,229,58,22},"Volume",14,false,colour::muted);
         for(int y:{128,258,358,458}) {g.setColour(colour::line.withAlpha(.27f));g.drawHorizontalLine(y,12.f,getWidth()-12.f);}
     }

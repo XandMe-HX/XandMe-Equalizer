@@ -3,6 +3,8 @@
 #include "Pipe.h"
 #include "MonitorClock.h"
 #include <chrono>
+#include <thread>
+#include "DirectMicWin.h"
 namespace juce { String xandmeWasapiEndpoint(AudioIODeviceType*,const String&,bool,bool); }
 namespace xm {
 struct Clip {
@@ -160,13 +162,35 @@ struct Stream final : AudioIODeviceCallback {
     RateBridge toEngine,fromEngine;
     Block nativeInput{},nativeOutput{};
     Block raw{},result{};
-    String mic,cable,headphones;
+    String mic,cable,headphones,micEndpoint;
+    bool directMode=false;
+    direct::Mapping directMap;
+    std::atomic<bool> directRun{false},directReady{false};
+    std::thread directWorker;
+    void runDirect() noexcept {
+        ScopedNoDenormals guard;
+        uint32_t previousRate=0;
+        while(directRun.load(std::memory_order_acquire)){
+            for(int i=0;i<4;++i){
+                int n=directMap.pump.pull(nativeInput,direct::tick());
+                if(!n)break;
+                if(previousRate!=unsigned(n)){toEngine.reset();previousRate=unsigned(n);}
+                if(n==N)raw=nativeInput;
+                else if(!toEngine.convert(nativeInput,n,raw,N)){directMap.pump.disable();bad=true;break;}
+                process();
+                if(!directMap.pump.push(result,direct::tick()))break;
+            }
+            directReady.store(directMap.pump.ready,std::memory_order_release);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
     static_assert(std::atomic<float>::is_always_lock_free);
     ~Stream() override {stop();}
     static void closeDevice(std::unique_ptr<AudioIODevice>& dev) {
         if(dev){dev->stop();dev->close();dev.reset();}
     }
     void stop(){
+        directRun=false;if(directWorker.joinable())directWorker.join();directReady=false;directMap.close();
         listen.enabled=false;closeDevice(io);closeDevice(monitor);listen.reset();
         if(clip.state!=Clip::Idle) clip.state=clip.length>0?Clip::Ready:Clip::Idle;
         commands.clear();scope.clear();input=0;output=0;bad=false;
@@ -184,8 +208,17 @@ struct Stream final : AudioIODeviceCallback {
             if(normal>=0&&normal<outputs.size()&&outputs[normal]==cable)
                 return uiText("Kabel juga menerima audio Windows. Pilih speaker sebagai output Windows.","The cable also receives Windows audio. Choose speakers for Windows playback.");
         }
+        if(directMode){
+            if(cable.isNotEmpty())return uiText("Pilih satu jalur audio.","Choose one audio route.");
+            auto guid=micEndpoint.substring(micEndpoint.lastIndexOfChar('{'));
+            if(guid.length()!=38||!guid.startsWithChar('{')||!guid.endsWithChar('}')||!guid.containsOnly("{}0123456789abcdefABCDEF-"))
+                return uiText("ID mikrofon tidak valid untuk APO.","Invalid microphone endpoint ID for APO.");
+            auto ringFile=File::getSpecialLocation(File::commonApplicationDataDirectory).getChildFile("XandMeEqualizer/MicPlugin/ring2.bin");
+            if(!directMap.open(ringFile.getFullPathName().toWideCharPointer(),direct::micHash(guid.toWideCharPointer())))
+                return uiText("Direct Mic belum dipasang atau sedang dipakai. Pilih Tes lokal.","Direct Mic is not provisioned or is busy. Choose Local test.");
+        }
         io.reset(type->createDevice(cable,mic));
-        if(!io)return uiText("Perangkat terputus. Menunggu sambungan","Device disconnected. Waiting for reconnection");
+        if(!io){stop();return uiText("Perangkat terputus. Menunggu sambungan","Device disconnected. Waiting for reconnection");}
         BigInteger chan,outputs;chan.setBit(0);
         if(cable.isNotEmpty()){outputs.setBit(0);outputs.setBit(1);}
         // Shared-mode callbacks follow the system mix period. Avoid asking for
@@ -214,6 +247,10 @@ struct Stream final : AudioIODeviceCallback {
         }
         io->start(this);
         if(!io->isPlaying()){stop();return uiText("Mikrofon gagal dimulai","Could not start microphone");}
+        if(directMode){
+            try{directRun=true;directWorker=std::thread([this]{runDirect();});}
+            catch(...){stop();return uiText("Worker Direct Mic gagal dimulai.","Direct Mic worker could not start.");}
+        }
         return {};
     }
     String openMonitor() {
@@ -255,6 +292,9 @@ struct Stream final : AudioIODeviceCallback {
     }
     void audioDeviceIOCallbackWithContext(const float*const* in,int inputs,float*const* out,int outputs,
                  int frames,const AudioIODeviceCallbackContext&) override {
+        // Keep the selected capture stream alive, but never feed its post-APO
+        // samples back into the direct microphone. The separate worker owns DSP.
+        if(directMode){for(int ch=0;ch<outputs;++ch)if(out&&out[ch])std::fill_n(out[ch],frames,0.f);return;}
         ScopedNoDenormals guard;
         const auto now=std::chrono::steady_clock::now();
         if(lastCallback.time_since_epoch().count() && now-lastCallback>std::chrono::milliseconds(30))++gaps;

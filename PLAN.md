@@ -125,3 +125,12 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Screenshot inspection caught stale 0.7.0 footer; centralize runtime, UI and installer version in CMake. Local C++ string macro and A/B harness pass; Windows packaging needs final check.
 - [x] A/B-corrected host build 52163785239 passed; downloaded and verified result artifact and clean uninstall.
 - [ ] Final version-consistent host, fixture and paced run 52164507311 must complete before candidate packaging. No laptop installation.
+
+## 0.9.0 — Direct Mic P0 (without VB-CABLE)
+- [x] Verify Onion Board upstream implementation and GPL-3.0; preserve exact source blobs plus an isolated identity patch.
+- [x] Implement separate bounded clean/processed ring transport and host route. APO output never feeds host DSP; local test and cable fallback remain.
+- [x] Validate protocol at 44.1/48 kHz locally, including malformed header, stale publisher, wrap and fail-dry.
+- [ ] Windows host build, CTest, packaging, isolated actual APO testhost and two application streams.
+- [ ] Production deployment: supported signed APO package and explicit admin authorization; provision ACL, endpoint binding, existing-effect compatibility, rollback, uninstall. No automatic registry edits or service restarts.
+- [ ] Physical Realtek/IM loopback, measured end-to-end latency and 30-minute use, audio dropout, hardware hotplug, actual OBS/Rea/RVC.
+- [ ] Remaining full UI motion/localization; do not call stable before acceptance.
