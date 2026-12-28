@@ -14,7 +14,7 @@ def report(dist: Path) -> dict:
         "host_artifact_present": host.is_file(),
         "host_installer_present": setup.is_file(),
         "production_apo_package": "unavailable (only isolated lab DLL)",
-        "production_apo_activation_helper": "not implemented/verified",
+        "production_apo_activation_helper": "upstream adapter source integrated; signed deployment and physical activation not verified",
         "physical_endpoint_acceptance": "not performed",
         "stable_eligible": False,
         "classification": "cloud candidate; local test or separately provisioned APO only",

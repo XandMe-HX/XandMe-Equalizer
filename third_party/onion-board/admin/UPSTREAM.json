@@ -1,0 +1,16 @@
+{
+  "commit": "ce710deb73896186b8c9a1c9b2027d0968f4de26",
+  "blobs": {
+    "engine/mic/micadmin.py": "d2f29d0ad49d84ecab5e3dbc67581f42b0686fe1",
+    "engine/mic/micbase.py": "4f5dcd1143701e1d12102e7f9b6294e1e7f39ac4",
+    "engine/mic/micstate.py": "b0907d4b1558d873e5e3870ba7a6ea178847d839",
+    "engine/mic/micdiag.py": "1fd65bd8c94dc2f2c4a2aef3067418c6c26f293c",
+    "engine/mic/micring.py": "cfc5dd410051594fc5e0bab1f40463b86cc0c84b",
+    "engine/mic/safefs.py": "c331c1a4d7866fec2104ccc8180a6fc199293586",
+    "soundboard/win/systools.py": "77c0dc62da36ba1d016ff90b4587ef851a994e7b",
+    "soundboard/core/runtime/pollthread.py": "77d16bcb5b01683e18393d4a294536d5289652b4",
+    "soundboard/core/runtime/threadnames.py": "612e7269783baa2a7691603b6c98c853b888858e",
+    "soundboard/i18n.py": "e47c3b10101071e120fc3d5c6aa6592b5cd1dc49",
+    "soundboard/core/assets.py": "8a0195b95463e0cf70000592e8082765a9178a33"
+  }
+}

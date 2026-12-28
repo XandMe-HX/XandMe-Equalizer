@@ -7,6 +7,8 @@ function Call-Native($Program,$Arguments){
     if($LASTEXITCODE -ne 0){throw "$Program failed ($LASTEXITCODE)"}
 }
 Call-Native python @('tools/prepare_directmic.py','build-directmic')
+Call-Native python @('tools/prepare_directmic_admin.py','build-directmic/admin')
+Call-Native python @('tests/DirectMicAdmin.py','build-directmic/admin')
 $common=@('-std=c++20','-O2','-static','-static-libgcc','-static-libstdc++')
 Call-Native $gxx ($common+@('-fno-exceptions','-shared','-o','build-directmic/XandMeDirectMic.dll','build-directmic/obmic.cpp','-lole32','-ladvapi32','-luuid'))
 Call-Native $gxx ($common+@('-fno-exceptions','-o','build-directmic/testhost.exe','build-directmic/testhost.cpp','-lole32','-lwinmm','-luuid'))

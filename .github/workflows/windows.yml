@@ -91,6 +91,20 @@ jobs:
       - name: Build pinned APO and test in isolated host (no registration)
         shell: pwsh
         run: ./scripts/directmic-test.ps1
+      - name: Package upstream Direct Mic admin adapter (unsigned; read-only)
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller==6.16.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm --clean --onedir --noupx --exclude-module numpy --paths build-directmic/admin --name XandMeDirectMicAdmin --distpath build-directmic/packaged --workpath build-directmic/pyi-work --specpath build-directmic tools/directmic_admin.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = 'build-directmic/packaged/XandMeDirectMicAdmin'
+          Copy-Item build-directmic/XandMeDirectMic.dll $dir
+          Copy-Item build-directmic/LICENSE $dir
+          & "$dir/XandMeDirectMicAdmin.exe" list
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$dir/XandMeDirectMicAdmin.exe" activate '{00000000-0000-0000-0000-000000000000}'
+          if ($LASTEXITCODE -ne 1) { throw 'Unsigned helper did not reject activation' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: success()
         with:
@@ -99,4 +113,11 @@ jobs:
             build-directmic/XandMeDirectMic.dll
             build-directmic/obmic.cpp
             build-directmic/LICENSE
+            build-directmic/packaged/XandMeDirectMicAdmin/
+            build-directmic/admin/
+            third_party/onion-board/admin/UPSTREAM.json
+            tools/directmic_admin.py
+            tools/prepare_directmic_admin.py
+            tools/prepare_directmic.py
+            scripts/directmic-test.ps1
           retention-days: 7

@@ -3,15 +3,14 @@ from pathlib import Path
 from array import array
 import os, struct, subprocess, sys, tempfile, time
 build=Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(build / "admin"))
+from engine.mic.micring import new_ring_bytes
 for rate in (44100,48000):
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
         ring=root/"XandMeEqualizer"/"MicPlugin"/"ring2.bin"
         ring.parent.mkdir(parents=True)
-        buf=bytearray(4096+65536*4+32768*8)
-        struct.pack_into("<4I",buf,0,0x434d424f,2,48000,65536)
-        struct.pack_into("<I2fI",buf,36,1,1.,1.,32768)
-        ring.write_bytes(buf)
+        ring.write_bytes(new_ring_bytes())
         env=dict(os.environ,ProgramData=str(root))
         out=root/"out.f32"
         host=subprocess.Popen([str(build/"testhost.exe"),str(build/"XandMeDirectMic.dll"),str(out),str(rate),"1","5","0.125","2"],env=env)
@@ -35,10 +34,7 @@ rate=48000
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp);ring=root/"XandMeEqualizer"/"MicPlugin"/"ring2.bin"
     ring.parent.mkdir(parents=True)
-    buf=bytearray(4096+65536*4+32768*8)
-    struct.pack_into("<4I",buf,0,0x434d424f,2,48000,65536)
-    struct.pack_into("<I2fI",buf,36,1,1.,1.,32768)
-    ring.write_bytes(buf)
+    ring.write_bytes(new_ring_bytes())
     env=dict(os.environ,ProgramData=str(root));out=root/"noise.f32"
     host=subprocess.Popen([str(build/"testhost.exe"),str(build/"XandMeDirectMic.dll"),str(out),str(rate),"1","5","0.125","1","-1"],env=env)
     bridge=None
