@@ -48,7 +48,7 @@ inline uint32_t micHash(const wchar_t* guid) noexcept {
 struct Pump {
     Ring* ring=nullptr;
     uint64_t cursor=0,wetStart=0,wetPos=0,lastMicStart=0;
-    int32_t publisher=0;uint32_t sampleRate=0;
+    int32_t publisher=0;uint32_t sampleRate=0,generation=0;
     bool primed=false,ready=false,pending=false;
     void disable() noexcept {if(ring)write(ring->h.enabled,0u);ready=false;pending=false;}
     void begin(Ring& r,uint32_t pid,uint32_t target) noexcept {
@@ -62,13 +62,13 @@ struct Pump {
         if(!valid(h)){disable();primed=false;return 0;}
         uint64_t stamp=read(h.micTick),pos=read(h.micPos);
         uint32_t sr=read(h.micRate);int32_t owner=read(h.publisher);
-        if(!stamp||stamp>now||now-stamp>150||!owner||(sr!=44100&&sr!=48000)||pos>positionLimit){
+        if(!stamp||(stamp>now?stamp-now>50:now-stamp>150)||!owner||(sr!=44100&&sr!=48000)||pos>positionLimit){
             disable();primed=false;return 0;
         }
         if(!primed||owner!=publisher||sampleRate!=sr||pos<cursor||pos-cursor>micCapacity/2){
             disable();publisher=owner;sampleRate=sr;cursor=pos;
             wetPos=read(h.writePos);if(wetPos>positionLimit-capacity)wetPos=0;
-            wetStart=wetPos;primed=true;return 0;
+            wetStart=wetPos;primed=true;++generation;return 0;
         }
         auto n=sr/100;if(pos-cursor<n)return 0;
         lastMicStart=cursor;

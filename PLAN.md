@@ -137,3 +137,5 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] 0.8 final host, fixtures and wall-clock 30 min DSP passed (52164507311).
 - [x] Actual 0.9 namespaced upstream APO testhost passed (52240819415 / 161549635480): 44.1/48 kHz, two recorder instances, single-writer rejection, processed audio and dry restoration.
 - [ ] Expanded isolated APO test: deterministic-noise ring delay and abrupt writer termination, plus generated source modification notice.
+- [x] Actual isolated abrupt writer death and delay test passed: 30.00 ms, correlation 1.000. This is transport only.
+- [x] Handle a publisher tick arriving up to 50 ms ahead of the host read, matching upstream tolerance; reset the existing resampler at each publisher generation. Local regression passed.

@@ -169,12 +169,12 @@ struct Stream final : AudioIODeviceCallback {
     std::thread directWorker;
     void runDirect() noexcept {
         ScopedNoDenormals guard;
-        uint32_t previousRate=0;
+        uint32_t previousGeneration=0;
         while(directRun.load(std::memory_order_acquire)){
             for(int i=0;i<4;++i){
                 int n=directMap.pump.pull(nativeInput,direct::tick());
                 if(!n)break;
-                if(previousRate!=unsigned(n)){toEngine.reset();previousRate=unsigned(n);}
+                if(previousGeneration!=directMap.pump.generation){toEngine.reset();previousGeneration=directMap.pump.generation;}
                 if(n==N)raw=nativeInput;
                 else if(!toEngine.convert(nativeInput,n,raw,N)){directMap.pump.disable();bad=true;break;}
                 process();
