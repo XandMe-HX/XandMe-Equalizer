@@ -19,7 +19,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     TextButton start{uiText("Mulai audio","Start audio")},mode{uiText("Tema","Theme")},obs{"OBS Studio"};
     Label status;
     double animation=-1,settingsFade=-1,lastCheck=0;
-    bool statusError=false;
+    bool statusError=false,shownDirectReady=false,shownAudioActive=false;
     TooltipWindow tips{this,550};
     std::deque<Session> history,redoStack;
     String monitorEndpoint;
@@ -109,7 +109,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             session.cableId=endpointId(session.cable,false);reopen();
         };
         left.route.onClick=[this]{
-            if(session.directMic)AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Direct Mic",uiText("APO eksperimental memerlukan pemasangan dan verifikasi administrator terpisah. Belum ada pengubah driver otomatis. Pilih Tes lokal untuk menguji.","Experimental APO needs separate administrator provisioning and verification. No automatic driver changes. Choose Local test to check."));
+            if(session.directMic)AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"Direct Mic",audio.directReady.load()?uiText("Direct Mic aktif. Pilih mikrofon fisik yang sama di aplikasi lain.","Direct Mic is active. Select the same physical microphone in other applications."):uiText("APO belum aktif. Pemasangan dan verifikasi administrator terpisah diperlukan. Pilih Tes lokal untuk menguji.","APO is not active. Separate administrator provisioning and verification is needed. Choose Local test to check."));
             else URL("https://vb-audio.com/Cable/").launchInDefaultBrowser();
         };
         start.onClick=[this]{session.guided=true;wantsAudio=!wantsAudio;if(!wantsAudio)wantsMonitor=false;reopen();};
@@ -303,6 +303,11 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         auto state=audio.clip.state.load();
         bool active=audio.io&&audio.io->isPlaying();
         bool ready=!preview&&(active||session.mic.isNotEmpty());
+        const bool directReady=active&&session.directMic&&audio.directReady.load();
+        if(shownDirectReady!=directReady||shownAudioActive!=active){
+            shownDirectReady=directReady;shownAudioActive=active;
+            if(audio.visible.load())repaint(split()+174,14,124,25);
+        }
         left.route.setButtonText(session.directMic?uiText("Status Direct Mic","Direct Mic status"):uiText("Opsi VB-CABLE","VB-CABLE option"));
         left.monitor.setEnabled(!preview&&(wantsMonitor||(ready&&monitorEndpoint.isNotEmpty())));
         left.monitor.setToggleState(wantsMonitor,dontSendNotification);
