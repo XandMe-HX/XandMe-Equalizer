@@ -153,3 +153,12 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 
 - [x] Local C++ animation bounds/monotonicity verified, current commit abd9772985b6d47adbec1e6e2cbf2c11517eb09a.
 - [ ] Windows build and compatibility run 52287504108 with exact-source full test and artifacts.
+
+## P0 production release audit and transaction upgrade
+- [x] Audit pinned Onion Board micadmin.py registration/slot selection, state backup, secure data directory, audio restart and recovery; no blind registry mutation.
+- [x] Add per-user staging, owned-installation checks, close request, same-volume promotion, rollback, and unknown-file refusal.
+- [x] Add disposable VM tests for injected promotion failure and update while running; await Windows CI.
+- [x] Split RVC state/editor diagnostics and require actual native editor; bounded five-second editor test, no generic-editor false pass.
+- [x] Record explicit signed-package and hardware gate in every candidate archive.
+- [ ] Componentized signed APO package and activation manager require physical endpoint inventory and signature; no signing bypass.
+- [ ] Final physical acceptance, installer including verified APO, actual RVC inference and remaining UI feature polish.

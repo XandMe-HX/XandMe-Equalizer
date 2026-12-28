@@ -52,7 +52,10 @@ if(!(Test-Path -LiteralPath $nsis)){$nsis=(Get-Command makensis.exe -ErrorAction
 $version=(Get-Content -LiteralPath 'build/xm-version.txt' -Raw).Trim()
 if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid CMake application version'}
 Invoke-BuildStep $nsis @('/V3',"/DAPP_VERSION=$version",'packaging\Setup.nsi')
-if ($env:GITHUB_ACTIONS -eq 'true') { & ./scripts/uninstall-test.ps1 }
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    Invoke-BuildStep $nsis @('/V3',"/DAPP_VERSION=$version",'/DXM_ROLLBACK_TEST','packaging\Setup.nsi')
+    & ./scripts/uninstall-test.ps1
+}
 if($status){throw $status}
 }
 if($HostOnly){return}

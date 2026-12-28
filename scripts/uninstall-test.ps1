@@ -26,9 +26,9 @@ function Get-OwnedState {
     }
     [ordered]@{files=$files;arp=(Test-Path -LiteralPath $arp);startup=$autostart;tasks=$tasks;running=$paths}
 }
-function Invoke-SetupTest([string]$file,[string]$arg) {
+function Invoke-SetupTest([string]$file,[string]$arg,[int]$expected=0) {
     $p=Start-Process -FilePath $file -ArgumentList $arg -PassThru -WindowStyle Hidden
-    if(!$p.WaitForExit(70000) -or $p.ExitCode -ne 0){throw "Setup error $file $($p.ExitCode)"}
+    if(!$p.WaitForExit(70000) -or $p.ExitCode -ne $expected){throw "Setup error $file $($p.ExitCode)"}
 }
 $before=Get-OwnedState
 $before|ConvertTo-Json|Set-Content dist/before.json
@@ -36,7 +36,8 @@ if($before.files.Count -or $before.arp -or $before.startup -or $before.tasks.Cou
 $outside=Join-Path $env:RUNNER_TEMP 'XandMe-user-fixtures'
 New-Item -ItemType Directory -Path $outside | Out-Null
 foreach($n in 'User.vst3','Personal.xmeq'){Set-Content -LiteralPath (Join-Path $outside $n) -Value 'keep'}
-Invoke-SetupTest (Resolve-Path 'dist/XandMe-Equalizer-Setup-x64.exe').Path '/S'
+$setup=(Resolve-Path 'dist/XandMe-Equalizer-Setup-x64.exe').Path
+Invoke-SetupTest $setup '/S'
 $exe=Join-Path $program 'XandMe Equalizer.exe'
 # Exercise the normal native close handler in an isolated user profile.
 $timer=[Diagnostics.Stopwatch]::StartNew()
@@ -61,6 +62,31 @@ New-ItemProperty -LiteralPath $run -Name 'XandMe Equalizer' -Value ('"'+$exe+'" 
 $active=Get-OwnedState
 $active|ConvertTo-Json|Set-Content dist/installed.json
 if(!$active.arp -or !$active.startup -or !$active.running.Count -or !(Test-Path $link) -or !(Test-Path $desktop)){throw 'Installation incomplete'}
+# A reinstall must preserve settings and user files. Refuse unknown program files.
+$unknown=Join-Path $program 'User-export.xmeq'
+Set-Content -LiteralPath $unknown 'do not change'
+Invoke-SetupTest $setup '/S' 15
+if((Get-Content -LiteralPath $unknown) -ne 'do not change'){throw 'Unowned export altered'}
+Remove-Item -LiteralPath $unknown
+$hash=(Get-FileHash -LiteralPath $exe).Hash
+# Force the promotion failure using a separately compiled test-only installer.
+$rollback=(Resolve-Path 'build/XandMe-Equalizer-Rollback-Test.exe').Path
+Invoke-SetupTest $rollback '/S' 17
+if(!(Test-Path -LiteralPath $exe) -or (Get-FileHash -LiteralPath $exe).Hash -ne $hash){throw 'Rollback did not restore old executable'}
+if((Test-Path "$program.stage") -or (Test-Path "$program.previous")){throw 'Rollback residue'}
+# Launch the old app again, then exercise normal upgrade while it is running.
+$p2=Start-Process -FilePath $exe -ArgumentList '--tray' -WindowStyle Hidden -PassThru
+Start-Sleep -Seconds 2
+if($p2.HasExited){throw 'Old application did not survive rollback'}
+Invoke-SetupTest $setup '/S'
+if(!$p2.WaitForExit(10000)){throw 'Upgrade did not close old process'}
+if((Get-FileHash -LiteralPath $exe).Hash -ne $hash -or (Test-Path "$program.stage") -or (Test-Path "$program.previous")){throw 'Upgrade failed or staging residue'}
+if(!(Test-Path $arp) -or !(Test-Path $link) -or !(Test-Path $desktop)){throw 'Upgrade registration incomplete'}
+foreach($n in 'User.vst3','Personal.xmeq'){if((Get-Content -LiteralPath (Join-Path $outside $n)) -ne 'keep'){throw 'User file changed during upgrade'}}
+Write-Output 'UPGRADE PASS - unknown file refusal, injected promotion rollback, running application closure, side-by-side staging, external preset and plugin preservation'
+$p=Start-Process -FilePath $exe -ArgumentList '--tray' -WindowStyle Hidden -PassThru
+Start-Sleep -Seconds 2
+if($p.HasExited){throw 'Upgraded application did not start'}
 Invoke-SetupTest (Join-Path $program 'Uninstall.exe') '/S'
 for($i=0;$i -lt 25 -and (Test-Path $program);$i++){Start-Sleep -Seconds 1}
 $after=Get-OwnedState

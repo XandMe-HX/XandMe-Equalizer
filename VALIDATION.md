@@ -139,3 +139,9 @@ Source `ae9066d7c8c60832e41e92b9122756d7f359867e`, [run 52098179973](https://git
 - New follow-up tests: native animation math, UI visual checks, read-only VM inventory and pinned upstream RVC VST3 native editor compatibility (no runtime/model). Pending CI. AI inference, real model quality, and end-to-end delay remain unverified.
 
 - Follow-up source abd9772985b6d47adbec1e6e2cbf2c11517eb09a, [Windows run 52287504108](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52287504108). Local C++20 motion curve test passed: bounded offset, zero/one boundaries, monotonic alpha, invalid zero-size fallback. Windows compatibility test pending; do not publish as stable.
+
+### Run 52287504108 completion
+- Host compile, installer, clean uninstall, close, visual and sample VST3 checks passed. Actual RVC upstream VST3 compiled and the existing verification reached return code 26 (state OR native editor). No inference model/runtime. The test did not report enough diagnostic detail; new code now splits state and editor results, reports state size and worker status, and refuses generic-editor substitution. The deadline for native editor creation is bounded at five seconds.
+- Exact paced job 161702568723 passed 1800.01 s, max 7.0256 ms, zero >=10 ms and zero observed scalar C++ new calls. Synthetic, not device underruns.
+- Exact isolated APO job 161702568196 passed two streams at both sample rates, abrupt writer failure and 30.00 ms lab ring transport.
+- Next change: actual NSIS staging/promotion/rollback (test-only failure injection never bundled in dist), refusal for unknown files, running-app close on update. Windows tests pending. No actual signed APO package, endpoint registration, or physical acceptance.

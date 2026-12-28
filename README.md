@@ -118,3 +118,6 @@ The new **Jalur audio → Direct Mic (APO uji)** connects to a separately provis
 
 ### Read-only preflight and official RVC compatibility
 The scripts/audio-preflight.ps1 inventory does not modify endpoints or activate recording; it also does not prove APO compatibility. Keep device identifiers local. The official RVC VST3 can be selected through Settings > Plugins. The CI compatibility test builds the pinned upstream VST3 and checks scan/editor/state/worker fallback only. Install an authorized compatible runtime/model separately; no third-party plugin/model is bundled.
+
+### Update and release boundary
+The installer stages its own program files and closes the previous app before promotion. Ordinary promotion failure restores the preceding program directory; a leftover stage/previous directory after an interrupted transaction is retained, not silently deleted. Unknown program files cause an update refusal. User presets and external plugins are not overwritten. Candidate archives carry release-readiness.json; see packaging/PRODUCTION-APO.md for the signed physical APO gate.

@@ -96,9 +96,11 @@ struct ScanJob {
     }
 };
 struct PluginWindow final : DocumentWindow {
+    bool native=false;
     explicit PluginWindow(AudioPluginInstance& p):DocumentWindow(p.getName(),Colour(0xff191f2b),closeButton) {
         setUsingNativeTitleBar(true);
         auto* view=p.hasEditor()?p.createEditorAndMakeActive():nullptr;
+        native=view!=nullptr;
         if(!view)view=new GenericAudioProcessorEditor(p);
         setContentOwned(view,true);
         centreWithSize(getWidth(),getHeight());
@@ -192,7 +194,7 @@ struct PluginWorker final : private Timer,private Thread {
         auto& x=*ipc.exchange;
         auto cmd=x.commands.exchange(0,std::memory_order_acq_rel);
         if(cmd&4){stopTimer();signalThreadShouldExit();JUCEApplication::quit();return;}
-        if(cmd&1){std::lock_guard<std::mutex> lock(control);try{plugin.show();x.editorStatus.store(plugin.window&&plugin.window->getContentComponent()?1:2,std::memory_order_release);}catch(...){x.editorStatus.store(2,std::memory_order_release);}}
+        if(cmd&1){std::lock_guard<std::mutex> lock(control);try{plugin.show();x.editorStatus.store(plugin.window&&plugin.window->getContentComponent()?(plugin.window->native?1:3):2,std::memory_order_release);}catch(...){x.editorStatus.store(2,std::memory_order_release);}}
         if(cmd&2){
             std::lock_guard<std::mutex> lock(control);
             MemoryBlock state;
@@ -249,7 +251,7 @@ struct PluginSlot {
         statePending=false;if(x.stateSize>PluginExchange::stateLimit)return false;
         result.replaceAll(x.state.data(),x.stateSize);return true;
     }
-    void show(){if(loaded()&&!failed)ipc.exchange->commands.fetch_or(1,std::memory_order_release);}
+    void show(){if(loaded()&&!failed){ipc.exchange->editorStatus.store(0,std::memory_order_release);ipc.exchange->commands.fetch_or(1,std::memory_order_release);}}
 };
 struct Rack {
     AudioPluginFormatManager formats;
@@ -270,9 +272,18 @@ inline int verifyPlugin(const File& file,File report) {
         if(!s.ipc.exchange->output.available())return 30;
     }
     if(s.missed.load()!=0)return 30; // response matched in each of 19 non-priming blocks; not a 10 ms deadline benchmark.
-    MemoryBlock state;if(!s.state(state))return 26;
-    s.show();for(int i=0;i<100&&s.ipc.exchange->editorStatus.load()==0;++i)Thread::sleep(10);s.poll();
-    if(s.failed||!s.ipc.alive()||s.ipc.exchange->editorStatus.load()!=1)return 26;
+    report.appendText("SCAN and 20 packet round trips passed: "+s.desc.name+"\n");
+    MemoryBlock state;if(!s.state(state)){
+        report.appendText("State failed: alive="+String(int(s.ipc.alive()))+" size="+String(s.ipc.exchange->stateSize)+" revision="+String(s.ipc.exchange->revision.load())+"\n");return 26;
+    }
+    report.appendText("State read: "+String(int(state.getSize()))+" bytes\n");
+    s.show();const auto editorDeadline=Time::getMillisecondCounterHiRes()+5000;
+    while(s.ipc.alive()&&s.ipc.exchange->editorStatus.load()==0&&Time::getMillisecondCounterHiRes()<editorDeadline)Thread::sleep(10);
+    s.poll();
+    if(s.failed||!s.ipc.alive()||s.ipc.exchange->editorStatus.load()!=1){
+        report.appendText("Native editor failed: alive="+String(int(s.ipc.alive()))+" status="+String(s.ipc.exchange->editorStatus.load())+" (0 pending, 2 error, 3 generic)\n");return 26;
+    }
+    report.appendText("Native editor attached\n");
     if(s.load(r.formats,scan.found.front(),state).isNotEmpty())return 29;
     for(int i=0;i<4;++i){block=dry;s.process(block);Thread::sleep(10);}
     // Force a worker termination; the host must survive and output delayed dry data.
