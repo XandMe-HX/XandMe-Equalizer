@@ -137,3 +137,5 @@ Source `ae9066d7c8c60832e41e92b9122756d7f359867e`, [run 52098179973](https://git
 - Actual isolated APO lab test passed at 44.1 and 48 kHz, two simultaneous instances, 30 ms ring delay/correlation 1.000, forced writer termination reverted to dry. No signed package or endpoint binding.
 - 28 Dec follow-up, remote authorized Windows device reports offline. No audio capture, registry operation, physical setup, or installed user files modified.
 - New follow-up tests: native animation math, UI visual checks, read-only VM inventory and pinned upstream RVC VST3 native editor compatibility (no runtime/model). Pending CI. AI inference, real model quality, and end-to-end delay remain unverified.
+
+- Follow-up source abd9772985b6d47adbec1e6e2cbf2c11517eb09a, [Windows run 52287504108](https://github.com/XandMe-HX/XandMe-Equalizer/actions/runs/52287504108). Local C++20 motion curve test passed: bounded offset, zero/one boundaries, monotonic alpha, invalid zero-size fallback. Windows compatibility test pending; do not publish as stable.

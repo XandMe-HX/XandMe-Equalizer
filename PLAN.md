@@ -150,3 +150,6 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Add read-only Windows inventory and pinned upstream RVC VST3 compatibility check (no AI model).
 - [ ] Verify updated Windows host, RVC plugin editor, and performance on CI.
 - [ ] Production INF/package signing; physical APO installation, rollback, audio and hardware tests require the actual endpoint and reviewed signed package. Do not replace OEM Realtek effects blindly.
+
+- [x] Local C++ animation bounds/monotonicity verified, current commit abd9772985b6d47adbec1e6e2cbf2c11517eb09a.
+- [ ] Windows build and compatibility run 52287504108 with exact-source full test and artifacts.
