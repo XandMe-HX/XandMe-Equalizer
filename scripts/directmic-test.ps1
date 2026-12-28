@@ -14,3 +14,4 @@ Call-Native $gxx ($common+@('-fno-exceptions','-shared','-o','build-directmic/Xa
 Call-Native $gxx ($common+@('-fno-exceptions','-o','build-directmic/testhost.exe','build-directmic/testhost.cpp','-lole32','-lwinmm','-luuid'))
 Call-Native $gxx ($common+@('-Isrc','-o','build-directmic/probe.exe','tests/DirectMicProbe.cpp','src/DirectMicWin.cpp'))
 Call-Native python @('tests/DirectMicIntegration.py','build-directmic')
+Write-Host 'PASS: upstream admin and isolated APO transport validation'
