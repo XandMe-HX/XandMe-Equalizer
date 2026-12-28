@@ -1,0 +1,2 @@
+# Preserve original upstream byte hashes on Windows checkouts.
+third_party/onion-board/admin/** -text
