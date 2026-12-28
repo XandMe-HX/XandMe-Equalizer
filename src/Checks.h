@@ -5,6 +5,7 @@
 namespace xm {
 inline int visualCheck(File path) {
     if(!stateChecks())return 30;
+    if(MotionCurve::ease(-1,190)!=0||MotionCurve::ease(190,190)!=1||MotionCurve::alpha(0,42)>.83f||MotionCurve::alpha(244,84)<.999f||MotionCurve::magnet(-100,40)!=-2.f||MotionCurve::magnet(100,40)!=2.f||MotionCurve::magnet(10,0)!=0)return 93;
     if(!logo().isValid()||!trayLogo().isValid()||logo().getPixelAt(0,0).getAlpha()!=0||trayLogo().getPixelAt(0,0).getAlpha()!=0)return 31;
     if(!microphoneName("Microphone (Realtek(R) Audio)")||!microphoneName("Headset Microphone")
        ||microphoneName("Stereo Mix (Realtek)")||microphoneName("CABLE Output (Microphone)")
@@ -20,7 +21,7 @@ inline int visualCheck(File path) {
         english->setRawMonitor(true);
         if(english->left.source.getButtonText()!="Raw")return 78;
         english->session.motion=2;english->motionChanged();
-        if(english->sidebar.animate||english->filters.animate)return 79;
+        if(english->sidebar.animate||english->filters.animate||english->sidebar.getAlpha()!=1.f||english->filters.getAlpha()!=1.f||english->start.getAlpha()!=1.f)return 79;
         if(!english->createComponentSnapshot(english->getLocalBounds()).isValid())return 80;
         englishUI=false;
     }

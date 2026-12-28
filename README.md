@@ -115,3 +115,6 @@ Kandidat di branch revision/0.8.0 memperbaiki pengakuan blok VST3 yang berhasil,
 
 ## 0.9.0 — Direct Mic (experimental, no cable required in target architecture)
 The new **Jalur audio → Direct Mic (APO uji)** connects to a separately provisioned XandMe APO clean/processed ring. Without the APO it refuses to send audio; use Tes lokal or optional VB-CABLE in that case. No third-party driver, registry change, elevated helper, or real microphone endpoint attachment is installed by this candidate. Actual APO code is based on pinned GPL-3.0 Onion Board (see third_party/onion-board and tools/prepare_directmic.py); the isolated lab artifact must not be registered on a physical PC. Real production deployment requires a separately reviewed signed package and administrator consent. The host's previous DSP and plugin chain remain unchanged.
+
+### Read-only preflight and official RVC compatibility
+The scripts/audio-preflight.ps1 inventory does not modify endpoints or activate recording; it also does not prove APO compatibility. Keep device identifiers local. The official RVC VST3 can be selected through Settings > Plugins. The CI compatibility test builds the pinned upstream VST3 and checks scan/editor/state/worker fallback only. Install an authorized compatible runtime/model separately; no third-party plugin/model is bundled.

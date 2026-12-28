@@ -142,3 +142,11 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [x] Expanded isolated APO test passed; generated source includes modification notice. Exact source 7156876 and its lab job verified.
 - [x] Refresh header indicator and status dialog on direct bridge readiness transitions, without changing DSP.
 - [ ] Final Windows run 52242007348 (source f5069fd57d15779f0083389ac9aa8590d93246a5): full build and 30-minute paced test must finish and be reviewed before packaging.
+
+## Follow-up — physical acceptance preparation
+- [x] Inspect final 0.9 CI and record actual deadline overruns (not a hardware pass).
+- [x] Verify desktop remote availability; device offline, no mutation attempted.
+- [x] Correct bilingual Direct Mic onboarding and monitoring tooltip; add visual-only premium entrance and magnetic feedback.
+- [x] Add read-only Windows inventory and pinned upstream RVC VST3 compatibility check (no AI model).
+- [ ] Verify updated Windows host, RVC plugin editor, and performance on CI.
+- [ ] Production INF/package signing; physical APO installation, rollback, audio and hardware tests require the actual endpoint and reviewed signed package. Do not replace OEM Realtek effects blindly.

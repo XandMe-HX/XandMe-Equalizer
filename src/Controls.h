@@ -178,7 +178,7 @@ struct Left final : Component {
         presets.setTextWhenNothingSelected(uiText("Kustom","Custom"));
         for(Component* c:std::array<Component*,11>{&mic,&output,&phones,&presets,&route,&load,&save,&rec,&a,&b,&monitor})addAndMakeVisible(*c);
         addAndMakeVisible(volume);addAndMakeVisible(source);
-        source.setTooltip(uiText("Ganti suara asli atau hasil filter di headphone. Keluaran virtual tetap diproses.","Switch headphone playback between raw and filtered. Virtual output stays processed."));
+        source.setTooltip(uiText("Ganti suara asli atau hasil filter di headphone. Jalur mik tetap diproses.","Switch headphone playback between raw and filtered. The microphone route stays processed."));
         setup(volume,uiText("Volume monitor dan tes","Monitor and test volume"),0,100,1," %");
         volume.setValue(20,dontSendNotification);
         route.setComponentID("link");load.setComponentID("import");save.setComponentID("export");

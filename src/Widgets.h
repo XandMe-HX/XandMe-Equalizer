@@ -2,6 +2,7 @@
 #include "State.h"
 #include "Platform.h"
 #include "Lucide.h"
+#include "MotionCurve.h"
 
 namespace xm {
 namespace colour {
@@ -30,6 +31,7 @@ inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool f
 }
 struct Theme final : LookAndFeel_V4 {
     Glyphs glyphs,invertedGlyphs;
+    bool premiumMotion=false;
     Theme(){setDefaultSansSerifTypefaceName("Segoe UI");apply(false);}
     void apply(bool light){
         using namespace colour;
@@ -110,6 +112,11 @@ struct Theme final : LookAndFeel_V4 {
             auto surface=down?r.reduced(2):r;
             g.setColour(ink);g.fillRoundedRectangle(surface,surface.getHeight()*.5f);
             if(hover||focus){
+                if(premiumMotion&&hover&&!down){
+                    auto x=float(std::clamp(b.getMouseXYRelative().x,0,b.getWidth()));
+                    g.setGradientFill(ColourGradient(base.withAlpha(.16f),x,surface.getCentreY(),base.withAlpha(0.f),x+70.f,surface.getCentreY(),true));
+                    g.fillRoundedRectangle(surface,surface.getHeight()*.5f);
+                }
                 g.setColour(base.withAlpha(focus?1.f:.34f));
                 g.drawRoundedRectangle(surface.reduced(3),surface.getHeight()*.5f-3,1.3f);
             }
@@ -152,6 +159,11 @@ struct Theme final : LookAndFeel_V4 {
             return;
         }
         if(id=="transport"){
+            Graphics::ScopedSaveState state(g);
+            const auto pt=b.getMouseXYRelative();
+            if(premiumMotion&&hover&&!down&&b.getWidth()>0&&b.getHeight()>0)
+                g.addTransform(AffineTransform::translation(MotionCurve::magnet(float(pt.x),float(b.getWidth())),MotionCurve::magnet(float(pt.y),float(b.getHeight()))));
+            else if(down)g.addTransform(AffineTransform::translation(0.f,1.f));
             float x=19.f,y=b.getHeight()*.5f;
             g.setColour(colour::base);
             if(b.getButtonText().startsWith(uiText("Mulai","Start"))){

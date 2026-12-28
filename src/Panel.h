@@ -171,11 +171,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     void motionChanged(){
         bool move=session.motion!=2&&motionEnabled();
         filters.animate=sidebar.animate=move;
+        if(auto* theme=dynamic_cast<Theme*>(&getLookAndFeel()))theme->premiumMotion=move&&session.motion==0;
         for(auto& r:list.rows)r.spotlight=move&&session.motion==0;
-        if(!move){animation=settingsFade=-1;plot.reveal=1;plot.repaint();if(settingsOverlay)settingsOverlay->setAlpha(1);}
+        if(!move){animation=settingsFade=-1;plot.reveal=1;sidebar.setAlpha(1);filters.setAlpha(1);start.setAlpha(1);plot.repaint();if(settingsOverlay)settingsOverlay->setAlpha(1);}
     }
     void entrance(){
-        if(!preview&&session.motion!=2&&motionEnabled()){animation=Time::getMillisecondCounterHiRes();plot.reveal=0;startTimer(16);}
+        if(!preview&&audio.visible.load()&&session.motion!=2&&motionEnabled()){animation=Time::getMillisecondCounterHiRes();plot.reveal=0;if(session.motion==0){sidebar.setAlpha(.82f);filters.setAlpha(.82f);start.setAlpha(.82f);}startTimer(16);}
     }
     void say(String text,bool error=false){
         statusError=error;
@@ -186,7 +187,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         session.guided=true;
         AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,uiText("Mulai dengan mikrofonmu","Start with your microphone"),
             String(uiText("1. Pilih mikrofon fisik dan preset. Klik Mulai audio.\n\n","1. Choose a physical microphone and a preset. Select Start audio.\n\n"))
-            + uiText("2. Untuk Discord atau OBS, pilih CABLE Input di sini dan CABLE Output sebagai mic tujuan. Biarkan speaker atau headphone sebagai keluaran Windows. Matikan Audio Desktop di OBS untuk rekaman mic saja.\n\n","2. For Discord or OBS choose CABLE Input here and CABLE Output as the destination mic. Keep Windows on speakers or headphones. Disable Desktop Audio in OBS for mic-only recordings.\n\n")
+            + uiText("2. Direct Mic: setelah APO terpasang dan status aktif, pilih mikrofon fisik yang sama di Discord atau OBS. Tes lokal tidak mengirim audio. VB-CABLE tetap opsional. Gunakan headphone sebagai keluaran Windows.\n\n","2. Direct Mic: once the APO is installed and active, choose the same physical microphone in Discord or OBS. Local test sends no audio. VB-CABLE remains optional. Keep Windows playback on headphones.\n\n")
             + uiText("3. Gunakan headphone dengan volume rendah untuk tes A/B. Rekaman hanya di RAM. Tombol X keluar sepenuhnya. Minimalkan ke taskbar atau pilih Pengaturan > Simpan ke tray.\n\n","3. Test A/B at low volume on headphones. Clips stay in RAM. X exits completely. Minimize to the taskbar or use Settings > Hide to tray.\n\n")
             + uiText("4. OBS Studio menyediakan skrip asli dan impor setelan. Untuk ReaPlugs gunakan Mic/Aux > Filter > Buka antarmuka plugin di OBS. Editor VST3 ada di baris plugin XandMe.\n\n","4. Use the OBS script or import settings. For ReaPlugs select Mic/Aux > Filters > Open Plugin Interface in OBS. VST3 editors open from the filter row.\n\n")
             + uiText("Geser titik EQ untuk mengubah Hz dan dB. Q mengatur lebar band. Ctrl+Alt+B untuk bypass. Ctrl+Z untuk urungkan.","Drag EQ points to set frequency and gain. Q controls bandwidth. Ctrl+Alt+B bypasses filters. Ctrl+Z undoes a change."),
@@ -754,7 +755,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             }else if(page==3){
                 action("VST3",uiText("Kelola plugin","Manage plugins"),[this]{setVisible(false);p.pluginMenu();});
                 action("RVC Realtime VST3",uiText("Panduan resmi","Official guide"),[]{URL("https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/main/RVCRealtimeVST/README.en.md").launchInDefaultBrowser();});
-                action(uiText("Muat plugin RVC terpasang","Load installed RVC plugin"),uiText("Pilih VST3","Select VST3"),[this]{setVisible(false);p.choosePlugin(false,-1);});
+                action(uiText("RVC (runtime/model eksternal)","RVC (external runtime/model)"),uiText("Pilih VST3","Select VST3"),[this]{setVisible(false);p.choosePlugin(false,-1);});
+                action(uiText("Paket RVC resmi","Official RVC package"),uiText("Rilis","Releases"),[]{URL("https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/releases").launchInDefaultBrowser();});
                 action("OBS Studio / ReaPlugs",uiText("Buka opsi OBS","Open OBS options"),[this]{setVisible(false);p.obsMenu();});
             }else if(page==4){
                 StringArray keys;for(int k='A';k<='Z';++k)keys.add("Ctrl+Alt+"+String::charToString(juce_wchar(k)));
@@ -909,9 +911,19 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 if(t>=1||!audio.visible.load())settingsFade=-1;
             }
             if(animation>=0){
-                const float t=std::clamp(float((now-animation)/190.),0.f,1.f);
-                plot.reveal=1.f-(1.f-t)*(1.f-t);if(t>=1)animation=-1;
-                if(audio.visible.load())plot.repaint();
+                const bool visible=audio.visible.load();
+                const double elapsed=visible?now-animation:260.;
+                const bool premium=session.motion==0;
+                plot.reveal=MotionCurve::ease(elapsed,190.);
+                if(premium||!visible){
+                    sidebar.setAlpha(MotionCurve::alpha(elapsed,0.));
+                    filters.setAlpha(MotionCurve::alpha(elapsed,42.));
+                    start.setAlpha(MotionCurve::alpha(elapsed,84.));
+                }
+                if(elapsed>=(premium?244.:190.)){
+                    animation=-1;sidebar.setAlpha(1);filters.setAlpha(1);start.setAlpha(1);
+                }
+                if(visible)plot.repaint();
             }
             const int period=animation>=0||settingsFade>=0?16:scanning||(audio.io&&audio.visible.load())?(session.motion==0?33:session.motion==1?50:100):320;
             if(period!=getTimerInterval())startTimer(period);
