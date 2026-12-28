@@ -103,8 +103,10 @@ jobs:
           Copy-Item build-directmic/LICENSE $dir
           & "$dir/XandMeDirectMicAdmin.exe" list
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & "$dir/XandMeDirectMicAdmin.exe" activate '{00000000-0000-0000-0000-000000000000}'
-          if ($LASTEXITCODE -ne 1) { throw 'Unsigned helper did not reject activation' }
+          $denied = Start-Process -FilePath "$dir/XandMeDirectMicAdmin.exe" -ArgumentList @('activate','{00000000-0000-0000-0000-000000000000}') -NoNewWindow -Wait -PassThru
+          if ($denied.ExitCode -ne 1) { throw 'Unsigned helper did not reject activation' }
+          Write-Host 'PASS: unsigned helper refused activation'
+          exit 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: success()
         with:

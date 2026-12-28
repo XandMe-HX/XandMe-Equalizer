@@ -31,3 +31,9 @@ Verification in Linux cloud: eleven mocked tests (empty, legacy, modern, composi
 failure rollback, external driver reset, ring layout, namespace, unsigned source,
 non-admin, active-service rejection). Windows CI is required for packaged inventory
 and real DLL transport. No physical device was changed.
+
+Windows run 52324810880, job 161828445414: 11 mocked tests passed, upstream DLL
+passed at 44.1/48 kHz, two instances, 30.00 ms lab ring delay (correlation 1.000),
+forced writer death restored dry audio. EXE built, inventory returned an empty
+list, unsigned activation was refused. CI wrapper propagated the expected code 1;
+fixed runner exit handling, pending rerun. No physical activation.
