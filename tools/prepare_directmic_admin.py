@@ -12,7 +12,7 @@ NEW = "{A6DC49DB-8FF2-45BC-B227-E40CD9978894}"
 def prepare(out: Path):
     manifest = json.loads((SOURCE / "UPSTREAM.json").read_text())
     for relative, expected in manifest["blobs"].items():
-        raw = (SOURCE / relative).read_bytes()
+        raw = (SOURCE / relative).read_bytes()  # -text in .gitattributes preserves blob bytes
         actual = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
         if actual != expected:
             raise ValueError(f"Upstream hash mismatch: {relative}")
