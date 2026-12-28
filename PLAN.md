@@ -134,3 +134,6 @@ Baseline main d8c390f425c6e50967077d7d3fccfc51f39b28d2. Work on revision/0.5.0; 
 - [ ] Production deployment: supported signed APO package and explicit admin authorization; provision ACL, endpoint binding, existing-effect compatibility, rollback, uninstall. No automatic registry edits or service restarts.
 - [ ] Physical Realtek/IM loopback, measured end-to-end latency and 30-minute use, audio dropout, hardware hotplug, actual OBS/Rea/RVC.
 - [ ] Remaining full UI motion/localization; do not call stable before acceptance.
+- [x] 0.8 final host, fixtures and wall-clock 30 min DSP passed (52164507311).
+- [x] Actual 0.9 namespaced upstream APO testhost passed (52240819415 / 161549635480): 44.1/48 kHz, two recorder instances, single-writer rejection, processed audio and dry restoration.
+- [ ] Expanded isolated APO test: deterministic-noise ring delay and abrupt writer termination, plus generated source modification notice.

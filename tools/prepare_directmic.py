@@ -22,5 +22,5 @@ for name,sha in ids.items():
     code=code.replace(old,new).replace("C55E76FE-6667-4828-81FD-05B393FD649E","A6DC49DB-8FF2-45BC-B227-E40CD9978894")
     code=code.replace("OnionBoard","XandMeEqualizer")
     code=code.replace("Onion Board mic","XandMe Direct Mic")
-    (OUT/name).write_bytes(code.encode("utf-8"))
+    (OUT/name).write_bytes(("// Modified by XandMe, 2026-12-28: distinct APO CLSID, file/registry namespace and label only; original Onion Board GPL-3.0.\n"+code).encode("utf-8"))
 print("PASS: pinned upstream hashes; generated distinct XandMe APO identity")
