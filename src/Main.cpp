@@ -14,7 +14,7 @@ class LivingIsland final : public Component, private Timer {
     int intensity=65, palette=0, motion=1, style=2, side=0;
     float along=.5f, peak=0.f;
     std::array<float,12> peakHistory{};
-    bool active=false, bypassed=false, warning=false, hovered=false, dragging=false;
+    bool directPending=false, active=false, bypassed=false, warning=false, hovered=false, dragging=false;
     double lastInteraction=0, phase=0;
     Point<int> dragOrigin, mouseOrigin;
     File prefsFile() const { return home().getChildFile("living-island.txt"); }
@@ -50,8 +50,8 @@ class LivingIsland final : public Component, private Timer {
     }
     std::pair<Colour,Colour> glowColours() const {
         if(palette==0){
-            if(warning)return {Colour(0xffd71950),Colour(0xffff6060)};
-            if(active&&!bypassed&&reactive)return {Colour(0xff00ae97),Colour(0xff5be1b2)};
+            if(warning)return {Colour(0xff9e153e),Colour(0xffff4550)};
+            if(active&&!bypassed&&reactive)return {Colour(0xff00ac7e),Colour(0xff6ff09e)};
         }
         switch(palette){
             case 2:return {Colour(0xff00dfbe),Colour(0xff0079ff)};
@@ -74,7 +74,8 @@ class LivingIsland final : public Component, private Timer {
         const bool meterAvailable=active&&panel.audio.visible.load();
         const float sample=meterAvailable?panel.audio.output.load():0.f;
         peak=std::isfinite(sample)?jlimit(0.f,1.f,sample):0.f;
-        warning=panel.audio.bad.load()||(meterAvailable&&peak>=.98f);
+        directPending=active&&panel.session.directMic&&!panel.audio.directReady.load();
+        warning=directPending||panel.audio.bad.load()||(meterAvailable&&peak>=.98f);
         if(meterAvailable){std::move(peakHistory.begin()+1,peakHistory.end(),peakHistory.begin());peakHistory.back()=peak;}
         else peakHistory.fill(0.f);
         const double now=Time::getMillisecondCounterHiRes()*.001;
@@ -110,9 +111,11 @@ class LivingIsland final : public Component, private Timer {
     }
     String stateText() const {
         if(panel.audio.bad.load())return uiText("Audio bermasalah","Audio error");
+        if(directPending)return uiText("APO belum siap","APO not ready");
         if(warning)return uiText("Peak tinggi","High peak");
         if(!active)return uiText("Mic berhenti","Mic stopped");
         if(bypassed)return "Bypass";
+        if(panel.session.directMic&&(!panel.audio.visible.load()||!reactive))return uiText("Direct Mic siap","Direct Mic ready");
         if(!panel.audio.visible.load())return uiText("Mic aktif","Mic active");
         if(reactive)return String(Decibels::gainToDecibels(std::max(peak,.00001f),-100.f),1)+" dBFS";
         return uiText("Mic aktif","Mic active");
@@ -145,7 +148,7 @@ class LivingIsland final : public Component, private Timer {
             const float eyeH=sleepy?2.f:2.f+(warning?15.f:active?9.f:12.f)*(1.f-lid*lid);
             g.setColour(Colours::white);
             for(float offset:{-9.f,9.f})g.fillRoundedRectangle(cx+offset-3,cy-eyeH*.5f,6,eyeH,3);
-            if(sleepy){g.setFont(11.f);g.drawText("z",int(cx+14),int(cy-14),13,15,Justification::centred);}
+            if(warning||sleepy){g.setFont(11.f);g.drawText(warning?"!":"Z",int(cx+14),int(cy-14),13,15,Justification::centred);}
             else if(active&&!bypassed&&!warning){
                 Path smile;smile.startNewSubPath(cx-5,cy+12);smile.quadraticTo(cx,cy+18,cx+5,cy+12);
                 g.strokePath(smile,PathStrokeType(1.5f));
