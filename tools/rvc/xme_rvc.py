@@ -1,0 +1,147 @@
+"""Local RVC bridge. Only import trusted, authorized models."""
+import argparse, io, json, os, re, shutil, subprocess, sys, tempfile, wave, zipfile
+from pathlib import Path
+
+ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "XandMe" / "RVC"
+ENGINE = ROOT / "Applio"
+PYTHON = ENGINE / "env" / "python.exe"
+
+def folder(name):
+    if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,48}',name):
+        raise ValueError("Nama model tidak valid.")
+    return ROOT / "models" / name
+
+def models():
+    return sorted(p.parent.name for p in (ROOT/"models").glob("*/voice.pth")
+                  if re.fullmatch(r'[A-Za-z0-9_-]{1,48}',p.parent.name))
+
+def install(name, source, index=None):
+    dest=folder(name)
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    if dest.exists(): raise ValueError("Pilih nama baru.")
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        stage=Path(tmp)/'new'
+        stage.mkdir()
+        def copy(stream,size,ext):
+            if not 0<size<=512*1024**2: raise ValueError("Ukuran model tidak valid.")
+            with (stage/('voice'+ext)).open('xb') as out:
+                shutil.copyfileobj(stream,out,1024**2)
+        if source.suffix.lower()=='.zip':
+            with zipfile.ZipFile(source) as z:
+                if len(z.infolist())>128: raise ValueError("Terlalu banyak file.")
+                for f in z.infolist():
+                    ext=Path(f.filename).suffix.lower()
+                    if ext in ('.pth','.index'):
+                        with z.open(f) as stream: copy(stream,f.file_size,ext)
+        else:
+            for path,ext in [(source,'.pth'),(index,'.index')]:
+                if path is None: continue
+                if path.suffix.lower()!=ext: raise ValueError("Ekstensi salah.")
+                with path.open('rb') as stream: copy(stream,path.stat().st_size,ext)
+        if not (stage/'voice.pth').exists(): raise ValueError("Model PTH tidak ada.")
+        stage.rename(dest)
+
+def options(name,pitch,rate,protect):
+    d=folder(name)
+    if not (d/'voice.pth').is_file(): raise ValueError("Model RVC belum diimpor.")
+    if type(pitch)!=int or not -24<=pitch<=24 or any(type(x) not in (float,int) or not 0<=x<=mx for x,mx in [(rate,1),(protect,.5)]):
+        raise ValueError("Parameter RVC tidak valid.")
+    idx=d/'voice.index'
+    if rate and not idx.is_file(): raise ValueError("Index tidak ada. Atur Index ke 0.")
+    return dict(pitch=pitch,index_rate=rate,protect=protect,pth_path=str(d/'voice.pth'),
+                index_path=str(idx) if rate else '',volume_envelope=1.,f0_method='rmvpe',
+                f0_autotune=False,f0_autotune_strength=0.,proposed_pitch=False,
+                proposed_pitch_threshold=155.,export_format='WAV',embedder_model='contentvec')
+
+def engine():
+    os.chdir(ENGINE)
+    sys.path.insert(0,str(ENGINE))
+    from core import run_infer_script
+    return run_infer_script
+
+def convert(wav,data):
+    args=options(data.get('model'),data.get('pitch'),data.get('rate'),data.get('protect'))
+    if not PYTHON.is_file(): raise ValueError('Pasang Applio di folder RVC terlebih dahulu.')
+    with tempfile.TemporaryDirectory() as tmp:
+        src=Path(tmp)/'input.wav'
+        dst=Path(tmp)/'output.wav'
+        src.write_bytes(wav)
+        try:
+            subprocess.run([str(PYTHON),'-I',str(Path(__file__).resolve()),'worker'],
+                input=json.dumps(dict(args,input_path=str(src),output_path=str(dst))).encode(),
+                timeout=120,check=True,cwd=ENGINE,env={**os.environ,'TORCH_FORCE_WEIGHTS_ONLY_LOAD':'1'})
+            if not 44<dst.stat().st_size<=16*1024**2: raise ValueError
+            raw=dst.read_bytes()
+            with wave.open(io.BytesIO(raw)) as f:
+                if not 0<f.getnframes()<=60*f.getframerate() or f.getnchannels()>2: raise ValueError
+                if len(f.readframes(f.getnframes()))!=f.getnframes()*f.getsampwidth()*f.getnchannels(): raise ValueError
+            return raw
+        except (ValueError,OSError,EOFError,wave.Error,subprocess.SubprocessError) as exc:
+            raise ValueError("Konversi RVC gagal. Periksa terminal Applio atau matikan RVC.") from exc
+
+def live(a):
+    import sounddevice as sd
+    import soundfile as sf
+    import numpy as np
+    from scipy.signal import resample_poly
+    import queue,threading
+    if a.input==a.output: raise ValueError('Gunakan perangkat terpisah.')
+    args=options(a.name,a.pitch,a.rate,a.protect)
+    run=engine()
+    q=queue.Queue(2)
+    def capture(samples,frames,timing,status):
+        try: q.put_nowait(samples.copy())
+        except queue.Full: pass
+    with tempfile.TemporaryDirectory() as tmp:
+        src=Path(tmp)/'mic.wav'
+        dst=Path(tmp)/'out.wav'
+        bypass=threading.Event()
+        def toggle():
+            for _ in sys.stdin:
+                if bypass.is_set(): bypass.clear()
+                else: bypass.set()
+                print('Original' if bypass.is_set() else 'RVC')
+        threading.Thread(target=toggle,daemon=True).start()
+        print('Enter: original/RVC. Ctrl+C: stop. Gunakan headphone.')
+        with sd.InputStream(device=a.input,channels=1,samplerate=48000,blocksize=48000,callback=capture), sd.OutputStream(device=a.output,channels=1,samplerate=48000) as out:
+            while True:
+                try: x=q.get(timeout=.3)
+                except queue.Empty: continue
+                if not bypass.is_set():
+                    sf.write(src,x,48000)
+                    dst.unlink(missing_ok=True)
+                    run(**args,input_path=str(src),output_path=str(dst))
+                    x,sr=sf.read(dst,dtype='float32',always_2d=True)
+                    x=resample_poly(x.mean(axis=1),48000,sr)[:,None]
+                out.write(np.ascontiguousarray(np.clip(np.nan_to_num(x),-.95,.95),dtype='float32'))
+
+if __name__=='__main__':
+    os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD']='1'
+    p=argparse.ArgumentParser()
+    sub=p.add_subparsers(dest='action',required=True)
+    imp=sub.add_parser('import')
+    imp.add_argument('name')
+    imp.add_argument('source',type=Path)
+    imp.add_argument('--index',type=Path)
+    imp.add_argument('--trusted',required=True,action='store_true')
+    sub.add_parser('worker')
+    sub.add_parser('devices')
+    mic=sub.add_parser('mic')
+    mic.add_argument('name')
+    for key in ['input','output']: mic.add_argument('--'+key,type=int,required=True)
+    mic.add_argument('--pitch',type=int,default=0)
+    mic.add_argument('--rate',type=float,default=0)
+    mic.add_argument('--protect',type=float,default=.33)
+    a=p.parse_args()
+    if a.action=='import': install(a.name,a.source,a.index)
+    elif a.action=='worker':
+        params=json.load(sys.stdin)
+        sys.argv=sys.argv[:1]
+        engine()(**params)
+    elif a.action=='devices':
+        import sounddevice
+        print(sounddevice.query_devices())
+    else:
+        sys.argv=sys.argv[:1]
+        try: live(a)
+        except KeyboardInterrupt: pass
