@@ -60,7 +60,13 @@ struct Row final : Component {
         editor.setBounds(r.reduced(6,0));
     }
     void paint(Graphics& g)override{
-        g.setColour(colour::line.withAlpha(.13f));g.drawHorizontalLine(getHeight()-1,18.f,float(getWidth()-8));
+        auto card=getLocalBounds().toFloat().reduced(1.f,2.f);
+        const bool lit=on.getToggleState();
+        g.setColour(colour::ink.withAlpha(lit?.052f:.018f));
+        g.fillRoundedRectangle(card,8.f);
+        g.setColour(colour::line.withAlpha(lit?.33f:.16f));
+        g.drawRoundedRectangle(card,8.f,1.f);
+        if(lit){g.setColour(colour::ink.withAlpha(.65f));g.fillRoundedRectangle(2.f,card.getCentreY()-6.f,2.f,12.f,1.f);}
         if(isMouseOver(true)||grip.offset){
             g.setColour(colour::ink.withAlpha(grip.offset?.13f:.055f));
             g.fillRoundedRectangle(getLocalBounds().toFloat(),9);

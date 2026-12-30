@@ -226,6 +226,7 @@ struct Graph final : Component {
     std::array<float,2048> ring{};
     std::array<float,4096> bins{};
     std::array<float,1025> levels{};
+    double lastSpectrumMs=0;
     int next=0;
     Path response,spectrum;
     Image chart;
@@ -271,9 +272,13 @@ struct Graph final : Component {
         bins.fill(0);for(int i=0;i<2048;++i)bins[i]=ring[(next+i)%2048];
         window.multiplyWithWindowingTable(bins.data(),2048);
         fft.performFrequencyOnlyForwardTransform(bins.data(),true);
+        const double now=Time::getMillisecondCounterHiRes();
+        const float releaseFactor=float(std::exp(-std::max(0.,now-lastSpectrumMs)/210.));
+        lastSpectrumMs=now;
         bool changed=false;
         for(int i=0;i<=1024;++i){
-            float level=std::max(levels[i]*.87f,std::clamp((decibels(bins[i]/1024)+90)/90,0.f,1.f));
+            const float magnitude=std::isfinite(bins[i])?std::max(0.f,bins[i]):0.f;
+            float level=std::max(levels[i]*releaseFactor,std::clamp((decibels(magnitude/1024)+90)/90,0.f,1.f));
             if(level<.001f)level=0;
             changed|=level!=levels[i];levels[i]=level;
         }
@@ -333,6 +338,8 @@ struct Graph final : Component {
             float y=levels[j]+(k-j)*(levels[j+1]-levels[j]);
             spectrum.lineTo(x,a.getBottom()-a.getHeight()*y);x+=2;
         }
+        g.setColour(ink.withAlpha(.65f));
+        g.strokePath(spectrum,PathStrokeType(1.2f));
         spectrum.lineTo(a.getRight(),a.getBottom());spectrum.closeSubPath();
         g.setGradientFill(ColourGradient(ink.withAlpha(.39f),0,a.getY(),ink.withAlpha(.045f),0,a.getBottom(),false));
         g.fillPath(spectrum);
