@@ -1,0 +1,35 @@
+name: Voice Studio Windows
+on:
+  push:
+    branches: [feature/rvc-preview-01]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test library and launch desktop panel
+        working-directory: tools/rvc
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install --only-binary=:all: tkinterdnd2 Pillow
+          if ($LASTEXITCODE) { exit 1 }
+          python test_studio.py
+          if ($LASTEXITCODE) { exit 1 }
+          python test_xme_rvc.py
+          if ($LASTEXITCODE) { exit 1 }
+          python -c "import studio, tkinter as tk; tk.Misc.mainloop=lambda s: (s.update(),s.destroy()); studio.main()"
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Path bundle
+          Copy-Item studio.py,xme_rvc.py,InstallStudio.cmd,RVC.cmd,RVC.md bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XandMe-Voice-Studio-Windows
+          path: tools/rvc/bundle/
