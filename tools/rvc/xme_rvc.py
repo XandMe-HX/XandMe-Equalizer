@@ -103,7 +103,7 @@ def live(a):
                 print('Original' if bypass.is_set() else 'RVC')
         threading.Thread(target=toggle,daemon=True).start()
         print('Enter: original/RVC. Ctrl+C: stop. Gunakan headphone.')
-        with sd.InputStream(device=a.input,channels=1,samplerate=48000,blocksize=48000,callback=capture), sd.OutputStream(device=a.output,channels=1,samplerate=48000) as out:
+        with sd.InputStream(device=a.input,channels=1,samplerate=48000,blocksize=a.block_ms*48,callback=capture), sd.OutputStream(device=a.output,channels=1,samplerate=48000) as out:
             while True:
                 try: x=q.get(timeout=.3)
                 except queue.Empty: continue
@@ -128,6 +128,7 @@ if __name__=='__main__':
     sub.add_parser('devices')
     mic=sub.add_parser('mic')
     mic.add_argument('name')
+    mic.add_argument('--block-ms',type=int,choices=[250,500,1000],default=500)
     for key in ['input','output']: mic.add_argument('--'+key,type=int,required=True)
     mic.add_argument('--pitch',type=int,default=0)
     mic.add_argument('--rate',type=float,default=0)
