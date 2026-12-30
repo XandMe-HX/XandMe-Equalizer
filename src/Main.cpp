@@ -246,10 +246,18 @@ struct Tray final : SystemTrayIconComponent {
     explicit Tray(Window& w):window(w){setIconImage(trayLogo(),{});setIconTooltip(uiText("XandMe Equalizer | Klik untuk buka","XandMe Equalizer | Click to open"));}
     void mouseUp(const MouseEvent& e)override{
         if(!e.mods.isPopupMenu()){window.restore();return;}
-        PopupMenu m;m.addItem(1,uiText("Buka XandMe","Open XandMe"));m.addItem(2,"Bypass",true,window.panel->cfg.bypass);m.addItem(3,uiText("Keluar","Exit"));
+        PopupMenu m;m.addItem(1,uiText("Buka XandMe","Open XandMe"));m.addItem(4,"Voice Studio...");m.addItem(2,"Bypass",true,window.panel->cfg.bypass);m.addItem(3,uiText("Keluar","Exit"));
         if(window.island){PopupMenu options;window.island->addOptions(options);m.addSubMenu("Living Island",options);}
         m.showMenuAsync(PopupMenu::Options(),[p=Component::SafePointer<Window>(&window)](int action){
             if(!p)return;
+            if(action==4){
+                auto base=File(SystemStats::getEnvironmentVariable("LOCALAPPDATA",String())).getChildFile("XandMe/RVC/Studio");
+                auto exe=base.getChildFile("env/Scripts/pythonw.exe");
+                auto script=base.getChildFile("studio.py");
+                if(!exe.existsAsFile() || !script.existsAsFile() || !exe.startAsProcess(script.getFullPathName().quoted()))
+                    AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,"Voice Studio","Jalankan tools/rvc/InstallStudio.cmd terlebih dahulu.");
+                return;
+            }
             if(action==1)p->restore();
             if(action==2)p->panel->toggle();
             if(action==3)JUCEApplication::quit();
