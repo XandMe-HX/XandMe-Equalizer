@@ -28,6 +28,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           python test_earshot_sfx.py
           if ($LASTEXITCODE) { exit 1 }
+          python test_archive.py
+          if ($LASTEXITCODE) { exit 1 }
           python test_studio.py
           if ($LASTEXITCODE) { exit 1 }
           Pop-Location
