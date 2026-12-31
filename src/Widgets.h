@@ -5,13 +5,13 @@
 
 namespace xm {
 namespace colour {
-inline Colour base{0xff09090b},rail{0xff111318},field{0xff1b2029},ink{0xffeef3ff},muted{0xffa9b2c3},
-    line{0xff9299aa},amber{0xffeec479},red{0xffff8585},accent{0xff4785ff},cyan{0xff67d8ff},violet{0xff8972ff};
+inline Colour base{0xff0c1315},rail{0xff141e21},field{0xff203034},ink{0xffeef7f5},muted{0xffa7bdbb},
+    line{0xff889e9b},amber{0xffeec479},red{0xffff8585},accent{0xff61e3bf},cyan{0xff7bdceb},violet{0xffa0b9e4};
 inline void palette(bool light){
-    base=Colour(light?0xfff5f7fc:0xff09090b);rail=Colour(light?0xffe9eef8:0xff111318);
-    field=Colour(light?0xffffffff:0xff1b2029);ink=Colour(light?0xff142039:0xffeef3ff);
-    muted=Colour(light?0xff505e73:0xffa9b2c3);line=Colour(light?0xff717d92:0xff9299aa);
-    accent=Colour(light?0xff245ac0:0xff4785ff);cyan=Colour(light?0xff167da2:0xff67d8ff);violet=Colour(light?0xff6653c7:0xff8972ff);
+    base=Colour(light?0xfff4f8f7:0xff0c1315);rail=Colour(light?0xffe5efec:0xff141e21);
+    field=Colour(light?0xffffffff:0xff203034);ink=Colour(light?0xff122825:0xffeef7f5);
+    muted=Colour(light?0xff445e59:0xffa7bdbb);line=Colour(light?0xff708985:0xff889e9b);
+    accent=Colour(light?0xff006751:0xff61e3bf);cyan=Colour(light?0xff12667c:0xff7bdceb);violet=Colour(light?0xff465f93:0xffa0b9e4);
     amber=Colour(light?0xff924905:0xffeec479);red=Colour(light?0xffb42024:0xffff8585);
 }
 }
@@ -21,8 +21,8 @@ inline Image headerMark(){return logo().getClippedImage({0,64,256,128});}
 inline Font font(float size=15.f,bool bold=false){return Font(FontOptions("Segoe UI",size,bold?Font::bold:Font::plain));}
 inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool focus=false){
     if(r.isEmpty())return;
-    const auto top=body.interpolatedWith(Colours::white,.075f);
-    g.setGradientFill(ColourGradient(top,r.getX(),r.getY(),body,r.getX(),r.getBottom(),false));
+    radius=std::min(radius,8.f);
+    g.setColour(body);
     g.fillRoundedRectangle(r,radius);
     g.setGradientFill(ColourGradient(colour::line.withAlpha(.48f),r.getX(),r.getY(),
                                       colour::line.withAlpha(.21f),r.getX(),r.getBottom(),false));
@@ -86,10 +86,11 @@ struct Theme final : LookAndFeel_V4 {
         const bool focus=b.hasKeyboardFocus(true);
         if(b.getComponentID()=="transport"){
             auto surface=down?r.reduced(2):r;
-            g.setGradientFill(ColourGradient(accent.brighter(.12f),surface.getX(),surface.getY(),accent.darker(.23f),surface.getX(),surface.getBottom(),false));g.fillRoundedRectangle(surface,surface.getHeight()*.5f);
+            g.setColour(hover?accent.interpolatedWith(ink,.12f):accent);
+            g.fillRoundedRectangle(surface,8.f);
             if(hover||focus){
-                g.setColour(Colours::white.withAlpha(focus?1.f:.34f));
-                g.drawRoundedRectangle(surface.reduced(3),surface.getHeight()*.5f-3,focus?2.f:1.3f);
+                g.setColour(base.withAlpha(focus?1.f:.34f));
+                g.drawRoundedRectangle(surface.reduced(3),5.f,focus?2.f:1.3f);
             }
             return;
         }
@@ -115,7 +116,7 @@ struct Theme final : LookAndFeel_V4 {
         }
         if(id=="transport"){
             float x=19.f,y=b.getHeight()*.5f;
-            g.setColour(Colours::white);
+            g.setColour(colour::base);
             if(b.getButtonText().startsWith(uiText("Mulai","Start"))){
                 Path play;play.addTriangle(x-3,y-6,x+6,y,x-3,y+6);g.fillPath(play);
             }else g.fillRoundedRectangle(x-4,y-4,9,9,2);

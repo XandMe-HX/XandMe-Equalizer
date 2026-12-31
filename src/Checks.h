@@ -33,10 +33,12 @@ inline int visualCheck(File path) {
         ui.setSize(int(w/scale),int(h/scale)-80); // reserve logical space for the taskbar and title
         if(ui.start.getBounds().getCentreX()!=ui.getWidth()/2||ui.start.getY()<ui.meters.getY()||ui.filters.getBottom()>ui.status.getY()||ui.meters.getY()<ui.status.getBottom()
             ||ui.plot.getBottom()>ui.db.getY()||ui.plot.getWidth()<400||ui.filters.getHeight()%38!=0||ui.filters.getHeight()<38
-            ||ui.undo.getX()<ui.split()+170||ui.hz.getWidth()<110||ui.obs.getX()<ui.split()+180
+            ||ui.undo.getX()<334||ui.hz.getWidth()<110||ui.obs.getX()<ui.chainCard.getX()+8
+            ||ui.plot.getRight()>=ui.sidebar.getX()||ui.chainCard.getRight()>=ui.sidebar.getX()
+            ||ui.sidebar.getRight()>ui.getWidth()||ui.status.getRight()>=ui.sidebar.getX()
             ||ui.obs.getRight()>ui.add.getX()||ui.mode.getRight()>ui.getWidth()||ui.plot.getHeight()<105)return 33;
         if(ui.wideBento){
-            if(ui.plot.getRight()>=ui.chainCard.getX()||ui.plot.getBottom()>=ui.bandCard.getY()||
+            if(ui.chainCard.getRight()>=ui.plot.getX()||ui.plot.getBottom()>=ui.bandCard.getY()||
                !ui.chainCard.contains(ui.filters.getBounds())||!ui.bandCard.contains(ui.hz.getBounds())||
                !ui.bandCard.contains(ui.db.getBounds()))return 81;
         }else{

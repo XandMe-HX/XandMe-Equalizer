@@ -644,20 +644,19 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     int split()const{return getWidth()<1000?218:getWidth()<1300?248:280;}
     void paint(Graphics& g)override{
         using namespace colour;g.fillAll(base);
-        const float w=float(getWidth()),bottom=float(meters.getY());
-        if(session.motion!=2){
-            g.setGradientFill(ColourGradient(accent.withAlpha(.18f),w*.64f,bottom,accent.withAlpha(0.f),w*.64f,std::max(0.f,bottom-170.f),true));
-            g.fillRect(float(split()),std::max(0.f,bottom-170.f),w-float(split()),170.f);
-        }
-        // Separated surfaces: one static gradient per tile, no live blur.
-        glass(g,bandCard.toFloat(),rail,13.f);
-        glass(g,chainCard.toFloat(),rail,15.f);
+        g.setColour(rail);
+        g.fillRect(0,0,getWidth(),48);
+        g.setColour(line.withAlpha(.26f));
+        g.fillRect(0,48,getWidth(),1);
+        g.fillRect(sidebar.getX()-5,54,1,meters.getY()-60);
+        glass(g,bandCard.toFloat(),rail,8.f);
+        glass(g,chainCard.toFloat(),rail,8.f);
         g.setColour(ink);g.drawImageWithin(mark,12,5,88,44,RectanglePlacement::centred,true);
         title(g,{106,9,split()-110,34},"EQ",19,true);
-        title(g,{split()+16,9,std::max(0,undo.getX()-split()-18),34},uiText("Audio Studio","Audio Studio"),20,true);
-        if(undo.getX()-split()>322){
+        title(g,{164,9,170,34},uiText("Mixer mikrofon","Mic mixer"),18,true);
+        if(undo.getX()>474){
             const bool active=audio.io&&audio.io->isPlaying();
-            auto state=Rectangle<int>(split()+174,14,124,25);
+            auto state=Rectangle<int>(338,14,124,25);
             g.setColour(accent.withAlpha(.12f));g.fillRoundedRectangle(state.toFloat(),12.5f);
             g.setColour(active?cyan:muted);g.fillEllipse(float(state.getX()+11),23.f,7.f,7.f);
             title(g,state.withTrimmedLeft(25),active?(session.cable.isEmpty()?uiText("Tes lokal","Local test"):uiText("Kabel aktif","Cable active")):uiText("Mic mati","Mic off"),14,true,active?ink:muted);
@@ -676,24 +675,24 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         }
     }
     void resized() override {
-        const int w=getWidth(),h=getHeight(),x=split()+12,r=w-12,width=r-x;
+        const int w=getWidth(),h=getHeight(),x=12,r=w-split()-12,width=r-x;
         const int top=54,bottom=h-60,available=bottom-top,statusY=bottom-29;
         meters.setBounds(0,bottom,w,60);
         start.setBounds(w/2-82,bottom+10,164,40);
         // Keep old scrolling behavior and never cut a control in half.
         const int sideHeight=available>=526?available:Left::visibleHeight(available);
-        sidebar.setBounds(5,top,split()-10,sideHeight);
+        sidebar.setBounds(w-split()+5,top,split()-10,sideHeight);
         left.setSize(sidebar.getWidth()-(sidebar.getHeight()<526?10:0),526);
-        auto head=Rectangle<int>(x,11,width,30);
+        auto head=Rectangle<int>(x,9,w-24,30);
         mode.setBounds(head.removeFromRight(38));
         for(auto* b:{&help,&more,&bypass,&undo})b->setBounds(head.removeFromRight(w<930?86:96).reduced(2,0));
         status.setBounds(x,statusY,width,26);
         wideBento=width>=960&&available>=400;
         if(wideBento){
-            const int gap=12,graphW=std::clamp(int((width-gap)*.53f),440,width-gap-420);
-            const int chainX=x+graphW+gap,chainW=r-chainX;
-            bandCard={x,statusY-100,graphW,94};
-            plot.setBounds(x,top,graphW,std::max(105,bandCard.getY()-top-gap));
+            const int gap=12,chainW=std::clamp(width/3,420,490),chainX=x;
+            const int graphX=x+chainW+gap,graphW=r-graphX;
+            bandCard={graphX,statusY-100,graphW,94};
+            plot.setBounds(graphX,top,graphW,std::max(105,bandCard.getY()-top-gap));
             const int bx=bandCard.getX()+10,bw=(bandCard.getWidth()-30)/2,by=bandCard.getY()+20;
             band.setBounds(bx,by,bw,25);hz.setBounds(bx+bw+10,by,bw,25);
             db.setBounds(bx,by+42,bw,25);q.setBounds(bx+bw+10,by+42,bw,25);
