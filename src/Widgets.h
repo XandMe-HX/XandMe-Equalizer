@@ -5,12 +5,13 @@
 
 namespace xm {
 namespace colour {
-inline Colour base{0xff0c0c0d},rail{0xff151516},field{0xff242425},ink{0xfff6f6f6},muted{0xffb4b4b6},
-    line{0xff808082},amber{0xffeec479},red{0xffff8585};
+inline Colour base{0xff09090b},rail{0xff111318},field{0xff1b2029},ink{0xffeef3ff},muted{0xffa9b2c3},
+    line{0xff9299aa},amber{0xffeec479},red{0xffff8585},accent{0xff4785ff},cyan{0xff67d8ff},violet{0xff8972ff};
 inline void palette(bool light){
-    base=Colour(light?0xfffafafa:0xff0c0c0d);rail=Colour(light?0xffefeff0:0xff151516);
-    field=Colour(light?0xffffffff:0xff242425);ink=Colour(light?0xff121213:0xfff6f6f6);
-    muted=Colour(light?0xff525255:0xffb4b4b6);line=Colour(light?0xff717174:0xff808082);
+    base=Colour(light?0xfff5f7fc:0xff09090b);rail=Colour(light?0xffe9eef8:0xff111318);
+    field=Colour(light?0xffffffff:0xff1b2029);ink=Colour(light?0xff142039:0xffeef3ff);
+    muted=Colour(light?0xff505e73:0xffa9b2c3);line=Colour(light?0xff717d92:0xff9299aa);
+    accent=Colour(light?0xff245ac0:0xff4785ff);cyan=Colour(light?0xff167da2:0xff67d8ff);violet=Colour(light?0xff6653c7:0xff8972ff);
     amber=Colour(light?0xff924905:0xffeec479);red=Colour(light?0xffb42024:0xffff8585);
 }
 }
@@ -25,7 +26,7 @@ inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool f
     g.fillRoundedRectangle(r,radius);
     g.setGradientFill(ColourGradient(colour::line.withAlpha(.48f),r.getX(),r.getY(),
                                       colour::line.withAlpha(.21f),r.getX(),r.getBottom(),false));
-    if(focus)g.setColour(colour::ink);
+    if(focus)g.setColour(colour::accent);
     g.drawRoundedRectangle(r,radius,focus?1.7f:1.f);
 }
 struct Theme final : LookAndFeel_V4 {
@@ -44,7 +45,8 @@ struct Theme final : LookAndFeel_V4 {
         setColour(TextEditor::textColourId,ink);
         setColour(TextEditor::highlightColourId,line.withAlpha(.4f));
         setColour(TextEditor::highlightedTextColourId,ink);
-        setColour(ResizableWindow::backgroundColourId,base);
+        setColour(ResizableWindow::backgroundColourId,rail);
+        setColour(DocumentWindow::textColourId,ink);
         setColour(ScrollBar::thumbColourId,line);
         setColour(Label::textColourId,ink);
         setColour(TextButton::buttonColourId,field);
@@ -62,8 +64,8 @@ struct Theme final : LookAndFeel_V4 {
         setColour(Slider::textBoxBackgroundColourId,Colours::transparentBlack);
         setColour(Slider::textBoxTextColourId,ink);
         setColour(Slider::textBoxOutlineColourId,Colours::transparentBlack);
-        setColour(Slider::trackColourId,ink);
-        setColour(Slider::thumbColourId,ink);
+        setColour(Slider::trackColourId,accent);
+        setColour(Slider::thumbColourId,accent);
         setColour(Slider::backgroundColourId,line);
         setColour(ToggleButton::textColourId,ink);
         setColour(ToggleButton::tickColourId,ink);
@@ -84,9 +86,9 @@ struct Theme final : LookAndFeel_V4 {
         const bool focus=b.hasKeyboardFocus(true);
         if(b.getComponentID()=="transport"){
             auto surface=down?r.reduced(2):r;
-            g.setColour(ink);g.fillRoundedRectangle(surface,surface.getHeight()*.5f);
+            g.setGradientFill(ColourGradient(accent.brighter(.12f),surface.getX(),surface.getY(),accent.darker(.23f),surface.getX(),surface.getBottom(),false));g.fillRoundedRectangle(surface,surface.getHeight()*.5f);
             if(hover||focus){
-                g.setColour(base.withAlpha(focus?1.f:.34f));
+                g.setColour(Colours::white.withAlpha(focus?1.f:.34f));
                 g.drawRoundedRectangle(surface.reduced(3),surface.getHeight()*.5f-3,1.3f);
             }
             return;
@@ -113,7 +115,7 @@ struct Theme final : LookAndFeel_V4 {
         }
         if(id=="transport"){
             float x=19.f,y=b.getHeight()*.5f;
-            g.setColour(colour::base);
+            g.setColour(Colours::white);
             if(b.getButtonText().startsWith(uiText("Mulai","Start"))){
                 Path play;play.addTriangle(x-3,y-6,x+6,y,x-3,y+6);g.fillPath(play);
             }else g.fillRoundedRectangle(x-4,y-4,9,9,2);
@@ -141,8 +143,8 @@ struct Theme final : LookAndFeel_V4 {
         using namespace colour;
         float y=b.getHeight()*.5f;
         const bool on=b.getToggleState();
-        g.setColour(on?ink:line.withAlpha(hover?.9f:.6f));g.fillRoundedRectangle(2,y-8,29,16,8);
-        g.setColour(on?base:rail);g.fillEllipse(on?17.f:4.f,y-6,12,12);
+        g.setColour(on?accent:line.withAlpha(hover?.9f:.6f));g.fillRoundedRectangle(2,y-8,29,16,8);
+        g.setColour(on?Colours::white:rail);g.fillEllipse(on?17.f:4.f,y-6,12,12);
         g.setColour(b.isEnabled()&&on?ink:muted);g.setFont(font(15));
         g.drawText(b.getButtonText(),40,0,b.getWidth()-41,b.getHeight(),Justification::centredLeft,true);
         if(b.hasKeyboardFocus(true)){g.setColour(ink);g.drawRoundedRectangle(b.getLocalBounds().toFloat().reduced(1),5,1);}
@@ -151,9 +153,9 @@ struct Theme final : LookAndFeel_V4 {
         using namespace colour;
         float cy=y+h*.5f;
         g.setColour(line.withAlpha(.46f));g.fillRoundedRectangle(float(x),cy-1.5f,float(w),3,1.5f);
-        g.setColour(ink.withAlpha(s.isEnabled()?.85f:.24f));g.fillRoundedRectangle(float(x),cy-1.5f,std::max(0.f,pos-x),3,1.5f);
-        if(s.hasKeyboardFocus(true)||s.isMouseOverOrDragging()){g.setColour(ink.withAlpha(.2f));g.fillEllipse(pos-9,cy-9,18,18);}
-        g.setColour(s.isEnabled()?ink:line);g.fillEllipse(pos-5,cy-5,10,10);
+        g.setColour(accent.withAlpha(s.isEnabled()?.85f:.24f));g.fillRoundedRectangle(float(x),cy-1.5f,std::max(0.f,pos-x),3,1.5f);
+        if(s.hasKeyboardFocus(true)||s.isMouseOverOrDragging()){g.setColour(accent.withAlpha(.2f));g.fillEllipse(pos-9,cy-9,18,18);}
+        g.setColour(s.isEnabled()?accent:line);g.fillEllipse(pos-5,cy-5,10,10);
     }
 };
 inline void title(Graphics& g,Rectangle<int> r,const String& text,float size=15,bool strong=false,
@@ -233,7 +235,7 @@ struct Graph final : Component {
         g.fillAll(base);
         auto face=getLocalBounds().toFloat().reduced(1);
         glass(g,face,rail,17);
-        auto glow=ColourGradient(ink.withAlpha(.105f),xFor(config.bands[band].hz),0,ink.withAlpha(0.f),xFor(config.bands[band].hz),float(getHeight()),true);
+        auto glow=ColourGradient(accent.withAlpha(.105f),xFor(config.bands[band].hz),0,accent.withAlpha(0.f),xFor(config.bands[band].hz),float(getHeight()),true);
         g.setGradientFill(glow);g.fillRoundedRectangle(face,17);
         for(int v:{-12,0,12}){
             float y=yFor(v);g.setColour(v==0?line.withAlpha(.65f):line.withAlpha(.23f));
@@ -247,14 +249,14 @@ struct Graph final : Component {
         }
         Path fill(response);
         fill.lineTo(a.getRight(),a.getBottom());fill.lineTo(a.getX(),a.getBottom());fill.closeSubPath();
-        g.setGradientFill(ColourGradient(ink.withAlpha(.12f),0,a.getCentreY(),ink.withAlpha(0.f),0,a.getBottom(),false));
+        g.setGradientFill(ColourGradient(accent.withAlpha(.19f),0,a.getCentreY(),accent.withAlpha(0.f),0,a.getBottom(),false));
         g.fillPath(fill);
-        g.setColour(config.active(Eq)?ink:muted);g.strokePath(response,PathStrokeType(2.f));
+        g.setColour(config.active(Eq)?accent:muted);g.strokePath(response,PathStrokeType(2.f));
         for(int i=0;i<10;++i){
             auto b=config.bands[i];float x=xFor(b.hz),y=handles[i];
-            g.setColour(i==band?ink:rail);g.fillEllipse(x-5,y-5,10,10);
-            g.setColour(config.active(Eq)?ink:muted);g.drawEllipse(x-5,y-5,10,10,2);
-            if(i==band){g.drawEllipse(x-8,y-8,16,16,1);g.setColour(ink.withAlpha(.15f));g.fillEllipse(x-11,y-11,22,22);}
+            g.setColour(i==band?accent:rail);g.fillEllipse(x-5,y-5,10,10);
+            g.setColour(config.active(Eq)?accent:muted);g.drawEllipse(x-5,y-5,10,10,2);
+            if(i==band){g.drawEllipse(x-8,y-8,16,16,1);g.setColour(accent.withAlpha(.15f));g.fillEllipse(x-11,y-11,22,22);}
         }
     }
     void paint(Graphics& g) override{
@@ -321,7 +323,13 @@ struct Meters final : Component {
     }
     void paint(Graphics& g) override {
         using namespace colour;
-        g.fillAll(rail);g.setColour(line.withAlpha(.32f));g.drawHorizontalLine(0,0.f,float(getWidth()));
+        g.fillAll(rail);
+        if(animate){
+            const float w=float(getWidth()),h=float(getHeight());
+            g.setGradientFill(ColourGradient(accent.withAlpha(.12f),w*.5f,h,accent.withAlpha(0.f),w*.5f,h-32.f,false));
+            g.fillRect(0.f,h-32.f,w,32.f);
+        }
+        g.setColour(line.withAlpha(.32f));g.drawHorizontalLine(0,0.f,float(getWidth()));
         const int w=getWidth(),mid=w/2,span=mid-112;
         int offset=pet?64:18;
         if(pet)cat(g,32.f,29.f);
@@ -341,3 +349,4 @@ struct Meters final : Component {
     }
 };
 }
+

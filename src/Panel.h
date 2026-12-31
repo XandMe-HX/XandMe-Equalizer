@@ -139,15 +139,16 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     void setTheme(bool light){
         session.light=light;
         if(auto* theme=dynamic_cast<Theme*>(&LookAndFeel::getDefaultLookAndFeel()))theme->apply(light);
-        start.setColour(TextButton::buttonColourId,colour::ink);
-        start.setColour(TextButton::textColourOffId,colour::base);
+        start.setColour(TextButton::buttonColourId,colour::accent);
+        start.setColour(TextButton::textColourOffId,Colours::white);
+        if(auto* window=findParentComponentOfClass<DocumentWindow>()){window->setBackgroundColour(colour::rail);window->setColour(DocumentWindow::textColourId,colour::ink);window->repaint();}
         status.setColour(Label::textColourId,statusError?colour::amber:colour::muted);
         mode.setTitle(light?uiText("Mode gelap","Dark mode"):uiText("Mode terang","Light mode"));mode.setTooltip(mode.getTitle());
         sendLookAndFeelChange();repaint();
     }
     void motionChanged(){
         bool move=session.motion!=2&&motionEnabled();
-        filters.animate=sidebar.animate=move;
+        filters.animate=sidebar.animate=meters.animate=move;
         for(auto& r:list.rows)r.spotlight=move&&session.motion==0;
         if(!move){animation=-1;plot.reveal=1;plot.repaint();}
     }
@@ -597,6 +598,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(pending)publish();
         auto now=Time::getMillisecondCounterHiRes();
         if(!preview){
+            if(animation>=0&&!isShowing()){animation=-1;plot.reveal=1;}
             if(animation>=0){
                 const float t=std::clamp(float((now-animation)/190.),0.f,1.f);
                 plot.reveal=1.f-(1.f-t)*(1.f-t);if(t>=1)animation=-1;
@@ -639,6 +641,13 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     void paint(Graphics& g)override{
         using namespace colour;g.fillAll(base);
         g.setColour(rail);g.fillRect(0,0,split(),getHeight());
+        // One bounded gradient on the message thread, with no desktop blur or DSP work.
+        if(session.motion!=2){
+            const float w=float(getWidth());
+            const float y=float(meters.getY());
+            g.setGradientFill(ColourGradient(accent.withAlpha(.18f),w*.65f,y,accent.withAlpha(0.f),w*.65f,std::max(0.f,y-170.f),true));
+            g.fillRect(float(split()),std::max(0.f,y-170.f),w-float(split()),170.f);
+        }
         g.setColour(line.withAlpha(.23f));g.drawVerticalLine(split()-1,0,float(meters.getY()));
         g.setColour(ink);g.drawImageWithin(mark,12,5,88,44,RectanglePlacement::centred,true);
         title(g,{106,9,split()-110,34},"Equalizer",19,true);
@@ -647,7 +656,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             const bool active=audio.io&&audio.io->isPlaying();
             auto state=Rectangle<int>(split()+174,14,124,25);
             g.setColour(ink.withAlpha(.085f));g.fillRoundedRectangle(state.toFloat(),12.5f);
-            g.setColour(active?ink:muted);g.fillEllipse(float(state.getX()+11),23.f,7.f,7.f);
+            g.setColour(active?cyan:muted);g.fillEllipse(float(state.getX()+11),23.f,7.f,7.f);
             title(g,state.withTrimmedLeft(25),active?(session.cable.isEmpty()?uiText("Tes lokal","Local test"):uiText("Kabel aktif","Cable active")):uiText("Mic mati","Mic off"),14,true,active?ink:muted);
         }
         title(g,{split()+16,add.getY()-1,164,32},uiText("Rantai filter","Filter chain"),18,true);
@@ -680,3 +689,4 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     }
 };
 }
+

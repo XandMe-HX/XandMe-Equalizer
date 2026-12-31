@@ -51,7 +51,7 @@ class LivingIsland final : public Component, private Timer {
     std::pair<Colour,Colour> glowColours() const {
         if(palette==0){
             if(warning)return {Colour(0xffd71950),Colour(0xffff6060)};
-            if(active&&!bypassed&&reactive)return {Colour(0xff00ae97),Colour(0xff5be1b2)};
+            if(active&&!bypassed&&reactive)return {Colour(0xff4785ff),Colour(0xff67d8ff)};
         }
         switch(palette){
             case 2:return {Colour(0xff00dfbe),Colour(0xff0079ff)};
@@ -59,7 +59,7 @@ class LivingIsland final : public Component, private Timer {
             case 4:return {Colour(0xff00ac7e),Colour(0xff6ff09e)};
             case 5:return {Colour(0xff6d6f7a),Colour(0xffe6e7f0)};
             case 6:return {Colour(0xff9e153e),Colour(0xffff4550)};
-            default:return {Colour(0xff0099ff),Colour(0xff6f2fff)};
+            default:return {Colour(0xff4785ff),Colour(0xff8972ff)};
         }
     }
     void timerCallback() override {
@@ -218,10 +218,11 @@ public:
     Panel* panel=nullptr;
     std::unique_ptr<LivingIsland> island;
     Window():DocumentWindow("XandMe Equalizer  0.4.0",colour::base,allButtons) {
-        setUsingNativeTitleBar(true);setResizable(true,true);setResizeLimits(800,398,4096,2304);
+        setUsingNativeTitleBar(false);setTitleBarHeight(34);setResizable(true,true);setResizeLimits(800,432,4096,2304);
         setIcon(trayLogo());
         panel=new Panel;
         setContentOwned(panel,false);
+        panel->setTheme(panel->session.light);
         auto area=Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
         centreWithSize(std::min(1180,area.getWidth()-24),std::min(770,area.getHeight()-44));
         panel->hide=[this]{conceal();};
@@ -310,3 +311,4 @@ public:
 };
 }
 START_JUCE_APPLICATION(xm::Application)
+
