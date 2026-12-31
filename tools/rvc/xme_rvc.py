@@ -106,6 +106,23 @@ def _convert(wav,data):
         except (ValueError,OSError,EOFError,wave.Error,subprocess.SubprocessError) as exc:
             raise ValueError("Konversi RVC gagal. Periksa terminal Applio atau matikan RVC.") from exc
 
+def validate_route_names(source,target):
+    source,target=source.casefold(),target.casefold()
+    blocked=r"cable|loopback|stereo[ -]?mix|voicemeeter|virtual|desktop audio|what u hear|wave out|monitor of"
+    if re.search(blocked,source) or not re.search(r"mic|mikrofon|headset",source):
+        raise ValueError("Pilih mic fisik.")
+    cable_a=bool(re.match(r"^cable[- ]a input(?:\b|$)",target))
+    physical=not re.search(blocked,target) and re.search(r"headphone|headset|earphone|speaker|realtek|airpods|earbud",target)
+    if not (cable_a or physical):
+        raise ValueError("Pilih headphone atau CABLE-A yang terpisah.")
+
+def live_metadata(info,expected):
+    """Reject anomalous output before allocating a decode/resample buffer."""
+    if (type(info.samplerate)!=int or not 8000<=info.samplerate<=96000 or
+        info.channels not in (1,2) or
+        not 0<info.frames<=2*expected*info.samplerate/48000):
+        raise ValueError("Output RVC tidak valid.")
+
 def live(a):
     with reservation():
         _live(a)
@@ -119,10 +136,7 @@ def _live(a):
     if a.input==a.output: raise ValueError('Gunakan perangkat terpisah.')
     source=sd.query_devices(a.input,'input')['name'].lower()
     target=sd.query_devices(a.output,'output')['name'].lower()
-    if re.search('cable|loopback|stereo mix|voicemeeter|virtual|desktop audio',source) or not re.search('mic|mikrofon|headset',source):
-        raise ValueError('Pilih mic fisik.')
-    if re.search('cable|virtual|voicemeeter',target) and not target.startswith(('cable-a input','cable a input')):
-        raise ValueError('Gunakan headphone atau CABLE-A untuk RVC mic.')
+    validate_route_names(source,target)
     args=options(a.name,a.pitch,a.rate,a.protect)
     run=engine()
     q=queue.Queue(1)
@@ -155,12 +169,27 @@ def _live(a):
                 try: x=q.get(timeout=.3)
                 except queue.Empty: continue
                 if not bypass.is_set():
-                    sf.write(src,x,48000)
-                    dst.unlink(missing_ok=True)
-                    run(**args,input_path=str(src),output_path=str(dst))
-                    x,sr=sf.read(dst,dtype='float32',always_2d=True)
-                    mono=x.mean(axis=1)
-                    x=(mono if sr==48000 else resample_poly(mono,48000,sr))[:,None]
+                    expected=len(x)
+                    try:
+                        sf.write(src,x,48000)
+                        dst.unlink(missing_ok=True)
+                        run(**args,input_path=str(src),output_path=str(dst))
+                        if not 44<dst.stat().st_size<=2*1024**2:raise ValueError("Output RVC terlalu besar atau kosong.")
+                        live_metadata(sf.info(dst),expected)
+                        converted,sr=sf.read(dst,dtype='float32',always_2d=True)
+                        if not np.isfinite(converted).all():raise ValueError("Output RVC tidak berhingga.")
+                        mono=converted.mean(axis=1)
+                        mono=mono if sr==48000 else resample_poly(mono,48000,sr)
+                        # Emit one bounded block, even if the converter changes duration.
+                        x=np.zeros((expected,1),dtype='float32')
+                        count=min(expected,len(mono))
+                        x[:count,0]=mono[:count]
+                        # Respect manual bypass changes on the next fresh block.
+                        if bypass.is_set():x.fill(0)
+                    except (OSError,ValueError,RuntimeError) as exc:
+                        # A failed voice conversion must never expose the original voice.
+                        print("RVC gagal; output dibisukan. Stop dan periksa runtime:",type(exc).__name__,flush=True)
+                        raise RuntimeError("Konversi mic dihentikan; tidak ada fallback suara asli.") from exc
                 out.write(np.ascontiguousarray(np.clip(np.nan_to_num(x),-.95,.95),dtype='float32'))
 
 if __name__=='__main__':
