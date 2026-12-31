@@ -29,6 +29,8 @@ jobs:
           Push-Location tools/rvc
           python -m pip install Pillow tkinterdnd2 psutil
           if ($LASTEXITCODE) { exit 1 }
+          python test_summarize_resources.py
+          if ($LASTEXITCODE) { exit 1 }
           python test_measure_resources.py
           if ($LASTEXITCODE) { exit 1 }
           python test_rvc_reservation.py
