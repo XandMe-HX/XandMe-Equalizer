@@ -2,6 +2,7 @@
 #include "Plugins.h"
 #include "Pipe.h"
 #include "Platform.h"
+#include "BridgeSender.h"
 #include <chrono>
 namespace xm {
 struct Clip {
@@ -115,6 +116,7 @@ struct Stream final : AudioIODeviceCallback {
     std::unique_ptr<AudioIODevice> io,monitor;
     std::unique_ptr<Engine> dsp;
     void* dspLease=nullptr; // owned on the message/control thread
+    BridgeSender bridge;
     Clip clip;
     Listener listen{clip};
     Pipe<Config,16> commands;
@@ -136,7 +138,7 @@ struct Stream final : AudioIODeviceCallback {
         if(dev){dev->stop();dev->close();dev.reset();}
     }
     void stop(){
-        closeDevice(io);closeDevice(monitor);listen.reset();
+        closeDevice(io);bridge.stop();closeDevice(monitor);listen.reset();
         if(clip.state!=Clip::Idle) clip.state=clip.length>0?Clip::Ready:Clip::Idle;
         commands.clear();scope.clear();input=0;output=0;bad=false;
         raw.fill(0);result.fill(0);fill=0;carryMode=false;dsp.reset();lastCallback={};
@@ -206,6 +208,7 @@ struct Stream final : AudioIODeviceCallback {
         for(int n=0;n<15&&commands.pop(cfg);++n){}
         result=raw;
         dsp->run(cfg,result,[this](int slot,Block& b){rack.run(slot,b);});
+        bridge.publish(result);
         clip.capture(raw,result);
         if(listen.enabled.load()&&clip.state<Clip::PlayA)listen.fifo.push(listen.rawMonitor.load()?raw:result);
         if(visible.load(std::memory_order_relaxed)){

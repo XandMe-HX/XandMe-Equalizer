@@ -488,6 +488,20 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(cfg.index(target)<0){cfg.order[cfg.count++]=target;cfg.enabled[target]=true;}
         refresh();adjust();reopen();filters.setViewPositionProportionately(0,1);say(d.name+uiText(" dimuat"," loaded"));
     }
+    void pairLumi(){
+        if(audio.bridge.active()){audio.bridge.stop();say(uiText("Jalur Lumi berhenti","Lumi bridge stopped"));return;}
+        if(!audio.io||!audio.io->isPlaying()){say(uiText("Mulai audio sebelum pairing","Start audio before pairing"),true);return;}
+        auto* box=new AlertWindow(uiText("Pair Lumi","Pair Lumi"),
+            uiText("Tempel kode dari Companion. Hanya mic hasil DSP dikirim ke loopback selama Lumi aktif.","Paste Companion code. Only processed mic is sent over loopback while Lumi listens."),MessageBoxIconType::NoIcon);
+        box->addTextEditor("code",{});box->getTextEditor("code")->setInputRestrictions(38,"0123456789abcdef:");
+        box->addButton(uiText("Pair","Pair"),1,KeyPress(KeyPress::returnKey));
+        box->addButton(uiText("Batal","Cancel"),0,KeyPress(KeyPress::escapeKey));
+        box->enterModalState(true,ModalCallbackFunction::create([p=self(),box](int ok){
+            if(!p||!ok||!p->audio.io||!p->audio.io->isPlaying())return;
+            if(!p->audio.bridge.start(box->getTextEditorContents("code").trim()))p->say(uiText("Kode pairing tidak valid","Invalid pairing code"),true);
+            else p->say(uiText("Pairing Lumi diaktifkan; menunggu penerima lokal.","Lumi pairing enabled; waiting for local receiver."));
+        }),true);
+    }
     void settings(){
         PopupMenu m,rat,attack,rel,language;
         language.addItem(14,"Bahasa Indonesia",true,!session.english);language.addItem(15,"English",true,session.english);
@@ -523,6 +537,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         options(uiText("Echo | Jeda","Echo | Delay"),6000,{40,80,120,145,180,220,280,350},cfg.echoDelay," ms");
         options(uiText("Echo | Pengulangan","Echo | Feedback"),7000,{0,10,20,30,40,50,65},cfg.echoFeedback," %");
         m.addSeparator();m.addItem(1,uiText("Jalankan saat masuk Windows","Start at Windows sign-in"),true,autostart());
+        m.addItem(16,audio.bridge.active()?uiText("Hentikan pairing Lumi","Stop Lumi pairing"):uiText("Pair Lumi (lokal)","Pair Lumi (local)"));
         m.addItem(2,uiText("Segarkan perangkat","Refresh devices"));m.addItem(3,uiText("Statistik audio","Audio diagnostics"));m.addItem(4,uiText("Simpan ke tray","Hide to tray"));m.addItem(5,uiText("Keluar","Exit"));
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&more),[p=self()](int v){
             if(!p||!v)return;
@@ -534,6 +549,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             else if(v>=9&&v<=11){p->session.motion=v-9;p->motionChanged();p->entrance();}
             else if(v==12)p->undoLast(true);
             else if(v==13)p->findFilter();
+            else if(v==16)p->pairLumi();
             else if(v==14||v==15){
                 p->session.english=v==15;
                 p->say(p->session.english?"Close and reopen XandMe to apply English.":"Tutup dan buka XandMe untuk memakai bahasa Indonesia.");

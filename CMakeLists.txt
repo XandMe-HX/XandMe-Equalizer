@@ -27,3 +27,7 @@ if(WIN32)
     target_link_libraries(audio_lease_tests PRIVATE psapi)
     add_test(NAME audio_lease COMMAND audio_lease_tests)
 endif()
+
+add_executable(bridge_protocol_tests tests/BridgeProtocolTests.cpp)
+target_include_directories(bridge_protocol_tests PRIVATE src)
+add_test(NAME bridge_protocol COMMAND bridge_protocol_tests)
