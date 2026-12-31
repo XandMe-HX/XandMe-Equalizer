@@ -33,6 +33,7 @@ def cover(key,src):
 
 def identify(name):
     s=unquote(name).lower()
+    if s.strip()=='squidindo':return 'Squidward Tentacles — Indonesian'
     for term,label in [('rice shower','Rice Shower (Uma Musume)'),('shylily','Shylily'),('tannhauser','Matikanetannhauser'),('zetatest','Vestia Zeta (?)'),('yandereasmr','YandereASMR')]:
         if term in s:return label
     return re.sub(r'[_-]+',' ',unquote(name)).strip()[:80] or 'Unknown'

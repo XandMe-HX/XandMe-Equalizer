@@ -9,6 +9,8 @@ jobs:
   preview:
     runs-on: windows-2022
     timeout-minutes: 40
+    env:
+      XM_RNNOISE_CACHE: ${{ runner.temp }}/xme-rnnoise
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,14 +18,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/xme-rnnoise/*.tar.gz
+          key: rnnoise-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37
       - name: Build and verify
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          ./scripts/build.ps1 -HostOnly
-          if ($LASTEXITCODE) { exit 1 }
           Push-Location tools/rvc
           python -m pip install Pillow tkinterdnd2 psutil
+          if ($LASTEXITCODE) { exit 1 }
           python test_measure_resources.py
           if ($LASTEXITCODE) { exit 1 }
           python test_xme_rvc.py
@@ -35,6 +40,8 @@ jobs:
           python test_studio.py
           if ($LASTEXITCODE) { exit 1 }
           Pop-Location
+          ./scripts/build.ps1 -HostOnly
+          if ($LASTEXITCODE) { exit 1 }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" preview.iss
           if ($LASTEXITCODE) { exit 1 }
           $setup = Get-ChildItem installer/*.exe | Select-Object -First 1

@@ -1,6 +1,8 @@
 import tempfile,zipfile,sys
 from pathlib import Path
 import studio as s
+assert s.identify('SquidIndo')=='Squidward Tentacles — Indonesian'
+assert s.identify('Rice%20Shower')=='Rice Shower (Uma Musume)'
 with tempfile.TemporaryDirectory() as tmp:
     s.r.ROOT=Path(tmp)
     a=Path(tmp)/'example.zip'
