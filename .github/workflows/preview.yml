@@ -9,8 +9,6 @@ jobs:
   preview:
     runs-on: windows-2022
     timeout-minutes: 40
-    env:
-      XM_RNNOISE_CACHE: ${{ runner.temp }}/xme-rnnoise
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,6 +21,8 @@ jobs:
           path: ${{ runner.temp }}/xme-rnnoise/*.tar.gz
           key: rnnoise-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37
       - name: Build and verify
+        env:
+          XM_RNNOISE_CACHE: ${{ runner.temp }}/xme-rnnoise
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
