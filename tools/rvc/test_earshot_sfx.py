@@ -19,7 +19,7 @@ class AdapterTests(unittest.TestCase):
                     audio.setparams((1, 2, 16000, 0, "NONE", ""))
                     audio.writeframes(b"\x00\x00" * 1600)
             with patch.object(sfx.subprocess, "run", side_effect=fake):
-                self.assertEqual(sfx.render(executable, "tap", output), output)
+                self.assertTrue(sfx.render(executable, "tap", output).samefile(output))
                 sfx.validate(output)
                 with self.assertRaises(FileExistsError):
                     sfx.render(executable, "tap", output)
