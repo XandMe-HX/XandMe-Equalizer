@@ -26,6 +26,8 @@ jobs:
           python -m pip install Pillow tkinterdnd2
           python test_xme_rvc.py
           if ($LASTEXITCODE) { exit 1 }
+          python test_earshot_sfx.py
+          if ($LASTEXITCODE) { exit 1 }
           python test_studio.py
           if ($LASTEXITCODE) { exit 1 }
           Pop-Location
