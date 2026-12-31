@@ -9,7 +9,18 @@ with tempfile.TemporaryDirectory() as tmp:
     with zipfile.ZipFile(z,'w') as f:
         f.writestr('../../escape.pth',b'dummy')
         f.writestr('x.index',b'idx')
+    try:r.install('Test',z)
+    except ValueError:pass
+    else:raise AssertionError('Traversal accepted')
+    assert not r.models()
+    with zipfile.ZipFile(z,'w') as f:
+        f.writestr('voice.pth',b'dummy')
+        f.writestr('x.index',b'idx')
     r.install('Test',z)
+    assert r.review_model('Test')['status']=='blocked'
+    try:r.require_review('Test')
+    except ValueError:pass
+    else:raise AssertionError('Invalid checkpoint accepted')
     assert r.models()==['Test'] and not (r.ROOT/'models/escape.pth').exists()
     for args in [('../',0,0,0),('Test',25,0,0),('Test',0,float('nan'),0),('Test',0,0,.6)]:
         try: r.options(*args)
@@ -24,7 +35,9 @@ with tempfile.TemporaryDirectory() as tmp:
     r.ENGINE.mkdir(parents=True)
     r.PYTHON=Path(sys.executable)
     (r.ENGINE/'core.py').write_text('import shutil\ndef run_infer_script(input_path,output_path,**kw): shutil.copyfile(input_path,output_path)')
-    assert r.convert(buf.getvalue(),dict(model='Test',pitch=0,rate=.3,protect=.33))==buf.getvalue()
+    from unittest.mock import patch
+    with patch.object(r,"require_review"):
+        assert r.convert(buf.getvalue(),dict(model='Test',pitch=0,rate=.3,protect=.33))==buf.getvalue()
 print('RVC bridge mock PASS')
 
 for target in ["Headphones (Realtek)", "CABLE-A Input (VB-Audio)", "Speakers (Realtek)"]:
@@ -59,7 +72,7 @@ signal=ModuleType("scipy.signal")
 signal.resample_poly=MagicMock()
 scipy.signal=signal
 with patch.dict(sys.modules,{"sounddevice":sd,"soundfile":sf,"numpy":MagicMock(),"scipy":scipy,"scipy.signal":signal}), \
-     patch.object(r,"options",return_value={}),patch.object(r,"engine",return_value=MagicMock()),patch("threading.Thread"):
+     patch.object(r,"require_review"),patch.object(r,"options",return_value={}),patch.object(r,"engine",return_value=MagicMock()),patch("threading.Thread"):
     try:r._live(SimpleNamespace(input=1,output=2,name="Test",pitch=0,rate=0,protect=.33,block_ms=250))
     except RuntimeError as exc:assert "tidak ada fallback" in str(exc)
     else:raise AssertionError("Conversion failure was ignored")

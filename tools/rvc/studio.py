@@ -9,7 +9,12 @@ def digest(stream):
 
 def meta(key):
     p=r.folder(key)/'profile.json'
-    return json.loads(p.read_text('utf8')) if p.exists() else dict(name=key,pitch=0,rate=0,protect=33)
+    result=json.loads(p.read_text('utf8')) if p.exists() else dict(name=key,pitch=0,rate=0,protect=33)
+    report=p.with_name('review.json')
+    try:
+        result['review']=json.loads(report.read_text('utf8')) if report.exists() else {'status':'unknown'}
+    except (OSError,ValueError):result['review']={'status':'unknown'}
+    return result
 
 def save(key,data):
     if not data['name'].strip() or len(data['name'])>80: raise ValueError('Nama 1–80 karakter')
@@ -28,7 +33,7 @@ def cover(key,src):
 
 def identify(name):
     s=unquote(name).lower()
-    for term,label in [('shylily','Shylily'),('tannhauser','Matikanetannhauser'),('zetatest','Vestia Zeta (?)'),('yandereasmr','YandereASMR')]:
+    for term,label in [('rice shower','Rice Shower (Uma Musume)'),('shylily','Shylily'),('tannhauser','Matikanetannhauser'),('zetatest','Vestia Zeta (?)'),('yandereasmr','YandereASMR')]:
         if term in s:return label
     return re.sub(r'[_-]+',' ',unquote(name)).strip()[:80] or 'Unknown'
 
@@ -36,7 +41,7 @@ def ingest(p,index=None):
     if p.stat().st_size>1024**3: raise ValueError('Maksimum 1 GiB')
     if p.suffix.lower()=='.zip':
         with zipfile.ZipFile(p) as z:
-            files=z.infolist()
+            files=r.bounded_members(z)
             weights=[f for f in files if f.filename.lower().endswith('.pth')]
             if len(files)>128 or len(weights)!=1 or sum(f.file_size for f in files)>1024**3 or any(f.flag_bits&1 or '..' in Path(f.filename.replace(chr(92),'/')).parts for f in files):
                 raise ValueError('Periksa isi ZIP. Gunakan satu PTH per arsip.')
@@ -55,7 +60,33 @@ def ingest(p,index=None):
                         with z.open(f) as src: cover(key,src)
                         break
                     except Exception:continue
-    return key,'Diimpor, belum diuji'
+    report=r.review_model(key)
+    return key,('Struktur PTH lolos, belum diuji suara' if report['status']=='candidate' else 'Checkpoint dikarantina: tidak dapat diaktifkan')
+
+def process_drop(paths,target,emit):
+    """Shared handler for actual GUI drops and deterministic headless tests."""
+    paths=list(map(Path,paths))
+    if len(paths)>64:
+        emit("Gagal: maksimum 64 file per drop.")
+        return
+    idx=[p for p in paths if p.suffix.lower()=='.index']
+    weights=[p for p in paths if p.suffix.lower()=='.pth']
+    for p in paths:
+        try:
+            if p in idx:
+                if not weights:raise ValueError('Seret INDEX bersama PTH')
+                continue
+            if p.suffix.lower() in ('.jpg','.jpeg','.png','.webp'):
+                if not target:raise ValueError('Pilih model dulu')
+                cover(target,p);emit('Cover disimpan');continue
+            pair=None
+            if p in weights and idx:
+                matches=[f for f in idx if p.stem.casefold() in f.stem.casefold()]
+                if len(idx)==len(weights)==1:pair=idx[0]
+                elif len(matches)==1:pair=matches[0]
+                else:raise ValueError('Pasangan INDEX ambigu')
+            k,msg=ingest(p,pair);emit(meta(k)['name']+' • '+msg)
+        except Exception as e:emit('Gagal '+p.name+' • '+str(e))
 
 def main():
     import tkinter as tk
@@ -101,6 +132,8 @@ def main():
         path=r.folder(current)/'cover.png'
         picture.img=tk.PhotoImage(file=str(path)).subsample(2) if path.exists() else None
         picture.configure(image=picture.img or '',text='Belum ada cover' if not picture.img else '')
+        review=r.review_model(current)
+        status.configure(text=f"{review['version'] or 'Unknown'} • {review['sample_rate'] or '?'} • "+('Struktur PTH lolos, belum diuji suara' if review['status']=='candidate' else 'Checkpoint dikarantina'))
     def refresh(*args):
         nonlocal current
         old=current;current=None
@@ -117,32 +150,15 @@ def main():
         delay=root.after(300,refresh)
     search.trace_add('write',schedule_search);box.bind('<<ListboxSelect>>',select)
     q=queue.Queue(256)
-    slots=threading.BoundedSemaphore(2)
+    slots=threading.BoundedSemaphore(1)
     def add(paths):
         if not paths:return
         paths=list(map(Path,paths));target=current
         def work():
-            idx=[p for p in paths if p.suffix.lower()=='.index']
-            weights=[p for p in paths if p.suffix.lower()=='.pth']
-            for p in paths:
-                try:
-                    if p in idx:
-                        if not weights:raise ValueError('Seret INDEX bersama PTH')
-                        continue
-                    if p.suffix.lower() in ('.jpg','.jpeg','.png','.webp'):
-                        if not target:raise ValueError('Pilih model dulu')
-                        cover(target,p);q.put('Cover disimpan');continue
-                    pair=None
-                    if p in weights and idx:
-                        matches=[f for f in idx if p.stem.casefold() in f.stem.casefold()]
-                        if len(idx)==len(weights)==1:pair=idx[0]
-                        elif len(matches)==1:pair=matches[0]
-                        else:raise ValueError('Pasangan INDEX ambigu')
-                    k,msg=ingest(p,pair);q.put(meta(k)['name']+' • '+msg)
-                except Exception as e:q.put('Gagal '+p.name+' • '+str(e))
+            process_drop(paths,target,q.put)
         status.configure(text='Memeriksa file…')
         if not slots.acquire(False):
-            status.configure(text='Dua impor aktif. Tunggu lalu coba lagi.');return
+            status.configure(text='Impor sedang aktif. Tunggu lalu coba lagi.');return
         def guarded():
             try:work()
             finally:slots.release()
@@ -182,6 +198,8 @@ def main():
             if proc and proc.poll() is None:return
             if not edit() or not messagebox.askyesno('RVC','Hanya jalankan model tepercaya dan berizin. Gunakan headphone. Lanjut?'):return
             m=meta(current)
+            try:r.require_review(current)
+            except ValueError as e:return messagebox.showerror('Checkpoint',str(e))
             if not inp.get().isdigit() or not out.get().isdigit() or int(inp.get())==int(out.get()):return messagebox.showerror('Audio','Isi dua ID perangkat berbeda.')
             cmd.extend([current,'--input',inp.get(),'--output',out.get(),'--pitch',str(m['pitch']),'--rate',str(m['rate']/100),'--protect',str(m['protect']/100)])
             proc=subprocess.Popen(cmd,env={**os.environ,'CUDA_VISIBLE_DEVICES':'-1' if cpu.get() else os.environ.get('CUDA_VISIBLE_DEVICES','0')})

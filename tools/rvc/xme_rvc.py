@@ -1,5 +1,5 @@
 """Local RVC bridge. Only import trusted, authorized models."""
-import argparse, io, json, os, re, shutil, subprocess, sys, tempfile, time, wave, zipfile
+import argparse, io, json, os, re, shutil, subprocess, sys, tempfile, time, wave, zipfile, pickletools, stat
 from pathlib import Path
 
 ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "XandMe" / "RVC"
@@ -15,6 +15,71 @@ def models():
     return sorted(p.parent.name for p in (ROOT/"models").glob("*/voice.pth")
                   if re.fullmatch(r'[A-Za-z0-9_-]{1,48}',p.parent.name))
 
+MAX_MEMBER=512*1024**2
+MAX_ARCHIVE=1024**3
+ALLOWED_GLOBALS={"collections OrderedDict","torch._utils _rebuild_tensor_v2",
+                 "torch._utils _rebuild_tensor","torch._utils _rebuild_parameter"} | {
+    "torch "+kind+"Storage" for kind in ("Float","Half","Double","Long","Int","Short","Byte","Char","Bool","BFloat16")}
+ALLOWED_OPS=set("PROTO STOP MARK EMPTY_DICT EMPTY_LIST EMPTY_TUPLE TUPLE TUPLE1 TUPLE2 TUPLE3 APPEND APPENDS SETITEM SETITEMS BININT BININT1 BININT2 LONG1 LONG4 BINFLOAT BINUNICODE SHORT_BINUNICODE BINBYTES SHORT_BINBYTES BINPUT LONG_BINPUT BINGET LONG_BINGET GLOBAL REDUCE BUILD BINPERSID NEWTRUE NEWFALSE NONE FRAME MEMOIZE".split())
+
+def bounded_members(z,limit=128):
+    entries=z.infolist()
+    if len(entries)>limit or sum(f.file_size for f in entries)>MAX_ARCHIVE:
+        raise ValueError("Arsip terlalu besar atau terlalu banyak entri.")
+    seen=set()
+    for f in entries:
+        name=f.filename.replace(chr(92),"/")
+        parts=name.rstrip("/").split("/")
+        if (not name or name.startswith("/") or ":" in name or any(x in ("",".","..") for x in parts)
+            or name.casefold() in seen or f.flag_bits&1 or f.file_size>MAX_MEMBER
+            or stat.S_ISLNK(f.external_attr>>16)
+            or f.compress_type not in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED)):
+            raise ValueError("Entri ZIP tidak aman atau tidak didukung.")
+        seen.add(name.casefold())
+    return entries
+
+def inspect_checkpoint(path):
+    """Non-executing structural scan. Candidate is not a security or inference certificate."""
+    result={"status":"blocked","version":None,"sample_rate":None}
+    try:
+        if not 0<path.stat().st_size<=MAX_MEMBER:return result
+        with zipfile.ZipFile(path) as z:
+            entries=bounded_members(z,8192)
+            pickles=[f for f in entries if f.filename.endswith("/data.pkl")]
+            if len(pickles)!=1 or pickles[0].file_size>1024**2:return result
+            with z.open(pickles[0]) as src:raw=src.read(1024**2+1)
+        if len(raw)>1024**2:return result
+        previous=None
+        keys=set()
+        end=-1
+        for opcode,arg,at in pickletools.genops(raw):
+            if opcode.name not in ALLOWED_OPS:return result
+            if opcode.name=="GLOBAL" and arg not in ALLOWED_GLOBALS:return result
+            if opcode.name in ("BINPUT","LONG_BINPUT","MEMOIZE"):continue
+            if previous=="sr" and arg in ("32k","40k","48k"):result["sample_rate"]=arg
+            if previous=="version" and arg in ("v1","v2"):result["version"]=arg
+            if isinstance(arg,str) and arg in ("weight","config","sr","version"):keys.add(arg)
+            previous=arg
+            if opcode.name=="STOP":end=at+1
+        if end==len(raw) and {"weight","config","sr","version"}<=keys and result["version"] and result["sample_rate"]:
+            result["status"]="candidate"
+    except (OSError,ValueError,OverflowError,UnicodeError,zipfile.BadZipFile,RuntimeError):
+        pass
+    return result
+
+def review_model(key):
+    d=folder(key)
+    result=inspect_checkpoint(d/"voice.pth")
+    result["has_index"]=(d/"voice.index").is_file()
+    return result
+
+def require_review(key):
+    result=review_model(key)
+    if result["status"]!="candidate":
+        raise ValueError("Checkpoint tidak lolos pemeriksaan struktur. Tidak akan dimuat.")
+    return result
+
+
 def install(name, source, index=None):
     dest=folder(name)
     dest.parent.mkdir(parents=True,exist_ok=True)
@@ -29,9 +94,9 @@ def install(name, source, index=None):
         if source.suffix.lower()=='.zip':
             if source.stat().st_size>1024**3:raise ValueError("ZIP terlalu besar.")
             with zipfile.ZipFile(source) as z:
-                if len(z.infolist())>128: raise ValueError("Terlalu banyak file.")
+                entries=bounded_members(z)
                 seen=set()
-                for f in z.infolist():
+                for f in entries:
                     ext=Path(f.filename).suffix.lower()
                     if ext in ('.pth','.index'):
                         if ext in seen or f.flag_bits&1 or f.compress_type not in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED):
@@ -44,6 +109,9 @@ def install(name, source, index=None):
                 if path.suffix.lower()!=ext: raise ValueError("Ekstensi salah.")
                 with path.open('rb') as stream: copy(stream,path.stat().st_size,ext)
         if not (stage/'voice.pth').exists(): raise ValueError("Model PTH tidak ada.")
+        report=inspect_checkpoint(stage/'voice.pth')
+        report["has_index"]=(stage/'voice.index').is_file()
+        (stage/'review.json').write_text(json.dumps(report),encoding='utf8')
         stage.rename(dest)
 
 def options(name,pitch,rate,protect):
@@ -88,6 +156,7 @@ def convert(wav,data):
 
 def _convert(wav,data):
     args=options(data.get('model'),data.get('pitch'),data.get('rate'),data.get('protect'))
+    require_review(data.get('model'))
     if not PYTHON.is_file(): raise ValueError('Pasang Applio di folder RVC terlebih dahulu.')
     with tempfile.TemporaryDirectory() as tmp:
         src=Path(tmp)/'input.wav'
@@ -142,6 +211,7 @@ def _live(a):
     target=sd.query_devices(a.output,'output')['name'].lower()
     validate_route_names(source,target)
     args=options(a.name,a.pitch,a.rate,a.protect)
+    require_review(a.name)
     run=engine()
     q=queue.Queue(1)
     dropped=0
