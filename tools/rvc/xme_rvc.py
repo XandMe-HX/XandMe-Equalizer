@@ -145,9 +145,11 @@ def _live(a):
     run=engine()
     q=queue.Queue(1)
     dropped=0
+    input_overflows=0
     mode=0  # even: RVC; odd: explicit manual original
     def capture(samples,frames,timing,status):
-        nonlocal dropped
+        nonlocal dropped,input_overflows
+        if getattr(status,"input_overflow",False):input_overflows+=1
         block_mode=mode
         captured=time.monotonic()
         if q.full():
@@ -169,11 +171,17 @@ def _live(a):
         with sd.InputStream(device=a.input,channels=1,samplerate=48000,blocksize=a.block_ms*48,callback=capture), sd.OutputStream(device=a.output,channels=1,samplerate=48000) as out:
             stale=0
             underflows=0
+            inference_count=0
+            inference_ms=0.0
+            worst_ms=0.0
             last_report=time.monotonic()
             while True:
                 now=time.monotonic()
                 if now-last_report>=5:
-                    print(f'RVC health: dropped={dropped}, stale={stale}, underflows={underflows}',flush=True)
+                    average=inference_ms/max(1,inference_count)
+                    print(f'RVC health: dropped={dropped}, stale={stale}, input_overflows={input_overflows}, underflows={underflows}, infer_avg_ms={average:.1f}, infer_max_ms={worst_ms:.1f}, infer_realtime_factor={average/a.block_ms:.2f}',flush=True)
+                    inference_count=0
+                    inference_ms=worst_ms=0.0
                     last_report=now
                 try: x,captured,block_mode=q.get(timeout=.3)
                 except queue.Empty: continue
@@ -183,6 +191,7 @@ def _live(a):
                 if not block_mode%2:
                     expected=len(x)
                     try:
+                        started=time.monotonic()
                         sf.write(src,x,48000)
                         dst.unlink(missing_ok=True)
                         run(**args,input_path=str(src),output_path=str(dst))
@@ -196,6 +205,10 @@ def _live(a):
                         x=np.zeros((expected,1),dtype='float32')
                         count=min(expected,len(mono))
                         x[:count,0]=mono[:count]
+                        elapsed=(time.monotonic()-started)*1000
+                        inference_count+=1
+                        inference_ms+=elapsed
+                        worst_ms=max(worst_ms,elapsed)
                     except (OSError,ValueError,RuntimeError) as exc:
                         # A failed voice conversion must never expose the original voice.
                         print("RVC gagal; output dibisukan. Stop dan periksa runtime:",type(exc).__name__,flush=True)

@@ -16,6 +16,7 @@ Source: "dist\LICENSE-Lucide.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\XandMe-OBS.lua"; DestDir: "{app}"; Flags: ignoreversion
 Source: "tools\rvc\*.cmd"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
 Source: "tools\rvc\*.py"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
+Source: "tools\rvc\RESOURCE-AND-DIRECTMIC.md"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
 Source: "tools\rvc\RVC.md"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
 [Icons]
 Name: "{userprograms}\XandMe Equalizer"; Filename: "{app}\XandMe Equalizer.exe"; WorkingDir: "{app}"
