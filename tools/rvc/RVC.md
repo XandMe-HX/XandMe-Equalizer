@@ -22,3 +22,7 @@ Gunakan headphone. Untuk sinyal Equalizer pilih input yang menerima keluaran DSP
 
 ## Voice Studio preview 02
 Jalankan InstallStudio.cmd dari repo Companion atau tools/rvc Equalizer (Python 3.12 x64, internet). Pemasang ini hanya memasang panel dan skrip ke LocalAppData. Applio tetap diperlukan untuk konversi. Buka melalui menu tray Equalizer atau tombol Voice Studio Companion. Drag ZIP ke jendela Studio. Gunakan satu PTH per ZIP. Seret INDEX bersama PTH lepas. Gunakan Foto untuk ganti cover. Cari gambar mengirim nama tampilan ke Google Images. Pencocokan lokal berdasarkan nama bersifat perkiraan. Pilih ulang model setelah mengedit di Companion. Impor tidak menilai keamanan isi checkpoint atau indeks. Jangan aktifkan sumber tak dikenal. Blok mic kini 500 ms, opsi CLI --block-ms 250/500/1000. Pilihan CPU saja berlaku untuk mic. GPU mengikuti dukungan Applio.
+
+### Isolasi output dan kegagalan konversi
+
+Live RVC memeriksa nama rute mic dan output lebih ketat, termasuk CABLE-A eksplisit. Nama perangkat bukan jaminan identitas endpoint. Audio hasil konversi dibatasi ukuran, sample rate, kanal dan durasi sebelum dibaca, dan dinormalisasi ke panjang blok input. Jika konversi gagal, worker berhenti tanpa meneruskan suara asli. Bypass asli tetap pilihan manual. Pengujian memakai perangkat/inferensi tiruan; GPU, latensi aktual dan kebocoran fisik perlu pengujian Windows dengan perangkat nyata.
