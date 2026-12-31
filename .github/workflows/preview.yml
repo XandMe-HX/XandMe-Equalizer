@@ -31,6 +31,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           python test_measure_resources.py
           if ($LASTEXITCODE) { exit 1 }
+          python test_rvc_reservation.py
+          if ($LASTEXITCODE) { exit 1 }
           python test_xme_rvc.py
           if ($LASTEXITCODE) { exit 1 }
           python test_earshot_sfx.py

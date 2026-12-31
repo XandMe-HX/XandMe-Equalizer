@@ -5,6 +5,20 @@
 #include <functional>
 #include "Platform.h"
 namespace xm {
+static constexpr wchar_t micDspMutex[]=L"Local\\XandMe.AudioDSP.v1";
+void* acquireMicDspLease(){
+    HANDLE h=CreateMutexW(nullptr,FALSE,micDspMutex);
+    if(!h)return nullptr;
+    const DWORD result=WaitForSingleObject(h,0);
+    // DSP state is never shared: a fresh engine is safe after a crashed owner.
+    if(result==WAIT_OBJECT_0||result==WAIT_ABANDONED)return h;
+    CloseHandle(h);return nullptr;
+}
+void releaseMicDspLease(void* handle){
+    if(!handle)return;
+    ReleaseMutex(static_cast<HANDLE>(handle));
+    CloseHandle(static_cast<HANDLE>(handle));
+}
 static constexpr wchar_t eventName[]=L"Local\\XandMeEQ.8D11F6.Quit";
 static constexpr wchar_t runPath[]=L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static constexpr wchar_t product[]=L"XandMe Equalizer";

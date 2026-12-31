@@ -1,6 +1,7 @@
 #pragma once
 #include "Plugins.h"
 #include "Pipe.h"
+#include "Platform.h"
 #include <chrono>
 namespace xm {
 struct Clip {
@@ -113,6 +114,7 @@ struct Stream final : AudioIODeviceCallback {
     std::unique_ptr<AudioIODeviceType> type{AudioIODeviceType::createAudioIODeviceType_WASAPI(WASAPIDeviceMode::shared)};
     std::unique_ptr<AudioIODevice> io,monitor;
     std::unique_ptr<Engine> dsp;
+    void* dspLease=nullptr; // owned on the message/control thread
     Clip clip;
     Listener listen{clip};
     Pipe<Config,16> commands;
@@ -139,6 +141,7 @@ struct Stream final : AudioIODeviceCallback {
         commands.clear();scope.clear();input=0;output=0;bad=false;
         raw.fill(0);result.fill(0);fill=0;carryMode=false;dsp.reset();lastCallback={};
         nativeInput.fill(0);nativeOutput.fill(0);period=N;toEngine.reset();fromEngine.reset();
+        releaseMicDspLease(dspLease);dspLease=nullptr;
     }
     String start(const Config& c) {
         stop();cfg=c;
@@ -151,8 +154,10 @@ struct Stream final : AudioIODeviceCallback {
             if(normal>=0&&normal<outputs.size()&&outputs[normal]==cable)
                 return uiText("Kabel juga menerima audio Windows. Pilih speaker sebagai output Windows.","The cable also receives Windows audio. Choose speakers for Windows playback.");
         }
+        dspLease=acquireMicDspLease();
+        if(!dspLease)return uiText("DSP sedang dipakai proses XandMe lain. Coba mulai lagi.","DSP is busy in another XandMe process. Retry start.");
         io.reset(type->createDevice(cable,mic));
-        if(!io)return uiText("Perangkat terputus. Menunggu sambungan","Device disconnected. Waiting for reconnection");
+        if(!io){stop();return uiText("Perangkat terputus. Menunggu sambungan","Device disconnected. Waiting for reconnection");}
         BigInteger chan,outputs;chan.setBit(0);
         if(cable.isNotEmpty()){outputs.setBit(0);outputs.setBit(1);}
         // Shared-mode callbacks follow the system mix period. Avoid asking for
