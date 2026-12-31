@@ -66,3 +66,12 @@ with patch.dict(sys.modules,{"sounddevice":sd,"soundfile":sf,"numpy":MagicMock()
     output.write.assert_not_called()
     sd.OutputStream.return_value.__exit__.assert_called_once()
 print("RVC fail-closed simulated PASS")
+
+# Timing and generation policy, independent of hardware and wall clock.
+assert r.fresh_block(10,0,0,10.5,250)
+assert not r.fresh_block(10,0,0,11.01,250)
+assert not r.fresh_block(10,1,2,10.01,500)
+assert not r.fresh_block(10,0,2,10.01,500)
+assert not r.fresh_block(10,0,0,9,500)
+assert r.fresh_block(10,4,4,11.9,1000)
+print("RVC stale-block and mode generation PASS")

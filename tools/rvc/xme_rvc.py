@@ -1,5 +1,5 @@
 """Local RVC bridge. Only import trusted, authorized models."""
-import argparse, io, json, os, re, shutil, subprocess, sys, tempfile, wave, zipfile
+import argparse, io, json, os, re, shutil, subprocess, sys, tempfile, time, wave, zipfile
 from pathlib import Path
 
 ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "XandMe" / "RVC"
@@ -123,6 +123,10 @@ def live_metadata(info,expected):
         not 0<info.frames<=2*expected*info.samplerate/48000):
         raise ValueError("Output RVC tidak valid.")
 
+def fresh_block(captured, mode, current, now, block_ms):
+    """Never replay a block from an old mode or unbounded latency backlog."""
+    return mode==current and 0<=now-captured<=max(1.0,2*block_ms/1000)
+
 def live(a):
     with reservation():
         _live(a)
@@ -141,34 +145,42 @@ def _live(a):
     run=engine()
     q=queue.Queue(1)
     dropped=0
+    mode=0  # even: RVC; odd: explicit manual original
     def capture(samples,frames,timing,status):
         nonlocal dropped
+        block_mode=mode
+        captured=time.monotonic()
         if q.full():
             try:
                 q.get_nowait()
                 dropped+=1
             except queue.Empty: pass
-        q.put_nowait(samples.copy())
+        q.put_nowait((samples.copy(),captured,block_mode))
     with tempfile.TemporaryDirectory() as tmp:
         src=Path(tmp)/'mic.wav'
         dst=Path(tmp)/'out.wav'
-        bypass=threading.Event()
         def toggle():
+            nonlocal mode
             for _ in sys.stdin:
-                if bypass.is_set(): bypass.clear()
-                else: bypass.set()
-                print('Original' if bypass.is_set() else 'RVC')
+                mode+=1
+                print('Original' if mode%2 else 'RVC',flush=True)
         threading.Thread(target=toggle,daemon=True).start()
         print('Enter: original/RVC. Ctrl+C: stop. Gunakan headphone.')
         with sd.InputStream(device=a.input,channels=1,samplerate=48000,blocksize=a.block_ms*48,callback=capture), sd.OutputStream(device=a.output,channels=1,samplerate=48000) as out:
-            reported=0
+            stale=0
+            underflows=0
+            last_report=time.monotonic()
             while True:
-                if dropped>reported:
-                    reported=dropped
-                    print('RVC dropped blocks:',reported,flush=True)
-                try: x=q.get(timeout=.3)
+                now=time.monotonic()
+                if now-last_report>=5:
+                    print(f'RVC health: dropped={dropped}, stale={stale}, underflows={underflows}',flush=True)
+                    last_report=now
+                try: x,captured,block_mode=q.get(timeout=.3)
                 except queue.Empty: continue
-                if not bypass.is_set():
+                if not fresh_block(captured,block_mode,mode,time.monotonic(),a.block_ms):
+                    stale+=1
+                    continue
+                if not block_mode%2:
                     expected=len(x)
                     try:
                         sf.write(src,x,48000)
@@ -184,13 +196,15 @@ def _live(a):
                         x=np.zeros((expected,1),dtype='float32')
                         count=min(expected,len(mono))
                         x[:count,0]=mono[:count]
-                        # Respect manual bypass changes on the next fresh block.
-                        if bypass.is_set():x.fill(0)
                     except (OSError,ValueError,RuntimeError) as exc:
                         # A failed voice conversion must never expose the original voice.
                         print("RVC gagal; output dibisukan. Stop dan periksa runtime:",type(exc).__name__,flush=True)
                         raise RuntimeError("Konversi mic dihentikan; tidak ada fallback suara asli.") from exc
-                out.write(np.ascontiguousarray(np.clip(np.nan_to_num(x),-.95,.95),dtype='float32'))
+                if not fresh_block(captured,block_mode,mode,time.monotonic(),a.block_ms):
+                    stale+=1
+                    continue
+                if out.write(np.ascontiguousarray(np.clip(np.nan_to_num(x),-.95,.95),dtype='float32')):
+                    underflows+=1
 
 if __name__=='__main__':
     os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD']='1'

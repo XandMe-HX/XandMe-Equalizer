@@ -26,3 +26,5 @@ Jalankan InstallStudio.cmd dari repo Companion atau tools/rvc Equalizer (Python 
 ### Isolasi output dan kegagalan konversi
 
 Live RVC memeriksa nama rute mic dan output lebih ketat, termasuk CABLE-A eksplisit. Nama perangkat bukan jaminan identitas endpoint. Audio hasil konversi dibatasi ukuran, sample rate, kanal dan durasi sebelum dibaca, dan dinormalisasi ke panjang blok input. Jika konversi gagal, worker berhenti tanpa meneruskan suara asli. Bypass asli tetap pilihan manual. Pengujian memakai perangkat/inferensi tiruan; GPU, latensi aktual dan kebocoran fisik perlu pengujian Windows dengan perangkat nyata.
+
+Mode mic membuang blok yang terlambat (maksimum 1 detik atau dua durasi blok, mana yang lebih besar, dihitung setelah capture) dan blok dari generasi mode lama. Output dapat terputus saat inferensi terlalu lambat; tidak ada fallback suara asli otomatis. Konsol mencatat dropped, stale dan underflow setiap 5 detik. Audio yang sudah diserahkan ke driver tidak dapat ditarik kembali.
