@@ -169,7 +169,10 @@ def main():
     bar=row(right)
     button(bar,'Simpan',edit)
     button(bar,'Foto',lambda:add(filedialog.askopenfilenames(filetypes=[('Cover','*.jpg *.jpeg *.png *.webp')])))
-    button(bar,'Cari gambar ↗',lambda:webbrowser.open('https://www.google.com/search?tbm=isch&q='+quote(name.get()+' character')) if current else None)
+    def search_cover():
+        if current and messagebox.askyesno('Openverse', 'Buka pencarian cover eksternal? Nama karakter akan dikirim ke Openverse. Periksa lisensi dan atribusi sebelum impor.'):
+            webbrowser.open('https://openverse.org/search/image?q='+quote(name.get().strip(), safe=''))
+    button(bar,'Openverse ↗',search_cover)
     bar=row(root)
     def launch(mode):
         nonlocal proc
