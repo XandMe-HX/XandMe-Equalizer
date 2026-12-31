@@ -145,7 +145,7 @@ struct Theme final : LookAndFeel_V4 {
         float y=b.getHeight()*.5f;
         const bool on=b.getToggleState();
         g.setColour(on?accent:line.withAlpha(hover?.9f:.6f));g.fillRoundedRectangle(2,y-8,29,16,8);
-        g.setColour(on?Colours::white:rail);g.fillEllipse(on?17.f:4.f,y-6,12,12);
+        g.setColour(on?base:rail);g.fillEllipse(on?17.f:4.f,y-6,12,12);
         g.setColour(b.isEnabled()&&on?ink:muted);g.setFont(font(15));
         g.drawText(b.getButtonText(),40,0,b.getWidth()-41,b.getHeight(),Justification::centredLeft,true);
         if(b.hasKeyboardFocus(true)){g.setColour(ink);g.drawRoundedRectangle(b.getLocalBounds().toFloat().reduced(1),5,2);}

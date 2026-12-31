@@ -689,7 +689,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         status.setBounds(x,statusY,width,26);
         wideBento=width>=960&&available>=400;
         if(wideBento){
-            const int gap=12,chainW=std::clamp(width/3,420,490),chainX=x;
+            const int gap=12,chainW=std::clamp(width/3,476,520),chainX=x;
             const int graphX=x+chainW+gap,graphW=r-graphX;
             bandCard={graphX,statusY-100,graphW,94};
             plot.setBounds(graphX,top,graphW,std::max(105,bandCard.getY()-top-gap));

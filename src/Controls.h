@@ -75,7 +75,8 @@ struct Row final : Component {
     void mouseExit(const MouseEvent&)override{repaint();}
     void refresh(const Config& c,String text,bool loaded) {
         plugin=id>=Builtins;
-        on.setButtonText(text);on.setToggleState(c.enabled[id]&&loaded,dontSendNotification);
+        on.setButtonText(text);on.setTooltip(text);on.setTitle(text);
+        on.setToggleState(c.enabled[id]&&loaded,dontSendNotification);
         on.setEnabled(loaded);
         up.setEnabled(c.index(id)>0);down.setEnabled(c.index(id)<c.count-1);
         up.setTitle(uiText("Naikkan ","Move up ")+text);down.setTitle(uiText("Turunkan ","Move down ")+text);erase.setTitle(uiText("Hapus ","Remove ")+text);
