@@ -72,6 +72,11 @@ struct Listener final : AudioIODeviceCallback {
         }
     }
 };
+inline bool reservedCable(const String& s) {
+    auto label=s.trim().toLowerCase();
+    return label.startsWith("cable-b input")||label.startsWith("cable b input")
+        ||label.startsWith("cable-a input")||label.startsWith("cable a input");
+}
 inline bool cableName(const String& s) {
     return s.containsIgnoreCase("CABLE") && (s.containsIgnoreCase("Input")||s.containsIgnoreCase("VB-Audio"));
 }
@@ -139,6 +144,7 @@ struct Stream final : AudioIODeviceCallback {
         stop();cfg=c;
         if(!type||mic.isEmpty())return uiText("Pilih mikrofon aktif","Select an active microphone");
         if(!microphoneName(mic))return uiText("Pilih mikrofon fisik agar tidak terjadi umpan balik","Select a physical mic to prevent feedback");
+        if(reservedCable(cable))return uiText("Gunakan CABLE Input utama. A untuk RVC, B untuk AI.","Use primary CABLE Input. A is for RVC, B for AI.");
         if(cable.isNotEmpty()&&!cableName(cable))return uiText("Pilih CABLE Input","Select CABLE Input");
         if(cable.isNotEmpty()){
             auto outputs=type->getDeviceNames(false);int normal=type->getDefaultDeviceIndex(false);

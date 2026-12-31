@@ -1,7 +1,7 @@
 name: Voice Studio Windows
 on:
   push:
-    branches: [feature/rvc-preview-01]
+    branches: [feature/rvc-preview-01, 'revision/isolated-audio-01']
   workflow_dispatch:
 permissions:
   contents: read

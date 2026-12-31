@@ -2,8 +2,8 @@ name: Windows x64
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['CMakeLists.txt', 'src/**', 'tests/**', 'cmake/**', 'packaging/**', 'scripts/**']
+    branches: [main, 'revision/isolated-audio-01']
+
 permissions:
   contents: read
 concurrency:

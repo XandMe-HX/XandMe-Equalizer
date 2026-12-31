@@ -110,8 +110,14 @@ def main():
             if search.get().casefold() in title.casefold():keys.append(k);box.insert('end',title)
         if keys:box.selection_set(keys.index(old) if old in keys else 0);select()
         else:name.set('');picture.configure(image='',text='Belum ada model')
-    search.trace_add('write',refresh);box.bind('<<ListboxSelect>>',select)
-    q=queue.Queue()
+    delay=None
+    def schedule_search(*args):
+        nonlocal delay
+        if delay:root.after_cancel(delay)
+        delay=root.after(300,refresh)
+    search.trace_add('write',schedule_search);box.bind('<<ListboxSelect>>',select)
+    q=queue.Queue(256)
+    slots=threading.BoundedSemaphore(2)
     def add(paths):
         if not paths:return
         paths=list(map(Path,paths));target=current
@@ -135,11 +141,21 @@ def main():
                     k,msg=ingest(p,pair);q.put(meta(k)['name']+' • '+msg)
                 except Exception as e:q.put('Gagal '+p.name+' • '+str(e))
         status.configure(text='Memeriksa file…')
-        threading.Thread(target=work,daemon=True).start()
+        if not slots.acquire(False):
+            status.configure(text='Dua impor aktif. Tunggu lalu coba lagi.');return
+        def guarded():
+            try:work()
+            finally:slots.release()
+        threading.Thread(target=guarded,daemon=True).start()
     def poll():
-        while not q.empty():
-            msg=q.get();status.configure(text=msg);refresh()
-            if msg.startswith('Gagal'):messagebox.showerror('Import',msg)
+        batch=[]
+        for _ in range(64):
+            try:batch.append(q.get_nowait())
+            except queue.Empty:break
+        if batch:
+            status.configure(text=batch[-1]);refresh()
+            errors=[m for m in batch if m.startswith('Gagal')]
+            if errors:messagebox.showerror('Import',chr(10).join(errors[:5]))
         root.after(250,poll)
     root.drop_target_register(DND_FILES)
     root.dnd_bind('<<Drop>>',lambda e:add(root.tk.splitlist(e.data)))

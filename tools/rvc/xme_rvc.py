@@ -59,7 +59,29 @@ def engine():
     from core import run_infer_script
     return run_infer_script
 
+from contextlib import contextmanager
+
+@contextmanager
+def reservation():
+    ROOT.mkdir(parents=True,exist_ok=True)
+    with (ROOT/'engine.lock').open('a+b') as f:
+        f.seek(0)
+        try:
+            if os.name=='nt':
+                import msvcrt
+                msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError as e:
+            raise ValueError('RVC sedang dipakai. Matikan RVC AI untuk tetap memakai suara neural.') from e
+        yield
+
 def convert(wav,data):
+    with reservation():
+        return _convert(wav,data)
+
+def _convert(wav,data):
     args=options(data.get('model'),data.get('pitch'),data.get('rate'),data.get('protect'))
     if not PYTHON.is_file(): raise ValueError('Pasang Applio di folder RVC terlebih dahulu.')
     with tempfile.TemporaryDirectory() as tmp:
@@ -80,18 +102,30 @@ def convert(wav,data):
             raise ValueError("Konversi RVC gagal. Periksa terminal Applio atau matikan RVC.") from exc
 
 def live(a):
+    with reservation():
+        _live(a)
+
+def _live(a):
     import sounddevice as sd
     import soundfile as sf
     import numpy as np
     from scipy.signal import resample_poly
     import queue,threading
     if a.input==a.output: raise ValueError('Gunakan perangkat terpisah.')
+    source=sd.query_devices(a.input,'input')['name'].lower()
+    target=sd.query_devices(a.output,'output')['name'].lower()
+    if re.search('cable|loopback|stereo mix|voicemeeter|virtual|desktop audio',source) or not re.search('mic|mikrofon|headset',source):
+        raise ValueError('Pilih mic fisik.')
+    if re.search('cable|virtual|voicemeeter',target) and not target.startswith(('cable-a input','cable a input')):
+        raise ValueError('Gunakan headphone atau CABLE-A untuk RVC mic.')
     args=options(a.name,a.pitch,a.rate,a.protect)
     run=engine()
     q=queue.Queue(2)
+    dropped=0
     def capture(samples,frames,timing,status):
+        nonlocal dropped
         try: q.put_nowait(samples.copy())
-        except queue.Full: pass
+        except queue.Full: dropped+=1
     with tempfile.TemporaryDirectory() as tmp:
         src=Path(tmp)/'mic.wav'
         dst=Path(tmp)/'out.wav'
@@ -104,7 +138,11 @@ def live(a):
         threading.Thread(target=toggle,daemon=True).start()
         print('Enter: original/RVC. Ctrl+C: stop. Gunakan headphone.')
         with sd.InputStream(device=a.input,channels=1,samplerate=48000,blocksize=a.block_ms*48,callback=capture), sd.OutputStream(device=a.output,channels=1,samplerate=48000) as out:
+            reported=0
             while True:
+                if dropped>reported:
+                    reported=dropped
+                    print('RVC dropped blocks:',reported,flush=True)
                 try: x=q.get(timeout=.3)
                 except queue.Empty: continue
                 if not bypass.is_set():

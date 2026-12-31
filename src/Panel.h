@@ -184,9 +184,10 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         l.output.addItem(uiText("Tes lokal","Local test"),1);
         l.phones.addItem(uiText("Bawaan Windows","Windows default"),1);
         if(!microphoneName(session.mic))session.mic.clear();
-        if(!cableName(session.cable))session.cable.clear();
+        if(reservedCable(session.cable)||!cableName(session.cable))session.cable.clear();
         for(auto name:inputs)if(microphoneName(name))l.mic.addItem(name,l.mic.getNumItems()+1);
         for(auto name:outputs){
+            if(reservedCable(name))continue;
             auto& box=cableName(name)?l.output:l.phones;
             box.addItem(name,box.getNumItems()+1);
         }
