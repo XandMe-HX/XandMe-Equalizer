@@ -1,0 +1,44 @@
+name: Windows preview installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/local-memory-audio-02]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and verify
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/build.ps1 -HostOnly
+          if ($LASTEXITCODE) { exit 1 }
+          Push-Location tools/rvc
+          python -m pip install Pillow tkinterdnd2
+          python test_xme_rvc.py
+          if ($LASTEXITCODE) { exit 1 }
+          python test_studio.py
+          if ($LASTEXITCODE) { exit 1 }
+          Pop-Location
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" preview.iss
+          if ($LASTEXITCODE) { exit 1 }
+          $setup = Get-ChildItem installer/*.exe | Select-Object -First 1
+          $target = Join-Path $env:RUNNER_TEMP 'preview-test'
+          $result = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /NORESTART /DIR=$target" -Wait -PassThru
+          if ($result.ExitCode -or !(Test-Path "$target\XandMe Equalizer.exe")) { throw 'install failed' }
+          $result = Start-Process "$target\unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
+          if ($result.ExitCode -or (Test-Path "$target\XandMe Equalizer.exe")) { throw 'uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XandMeEqualizer-preview
+          path: installer/*.exe
+          if-no-files-found: error
