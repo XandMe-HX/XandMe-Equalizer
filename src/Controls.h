@@ -60,13 +60,13 @@ struct Row final : Component {
         editor.setBounds(r.reduced(6,0));
     }
     void paint(Graphics& g)override{
-        g.setColour(colour::line.withAlpha(.13f));g.drawHorizontalLine(getHeight()-1,18.f,float(getWidth()-8));
+        g.setColour(colour::field.withAlpha(.58f));g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(1,2),8.f);
         if(isMouseOver(true)||grip.offset){
-            g.setColour(colour::ink.withAlpha(grip.offset?.13f:.055f));
+            g.setColour(colour::accent.withAlpha(grip.offset?.17f:.08f));
             g.fillRoundedRectangle(getLocalBounds().toFloat(),9);
             if(spotlight){
                 float x=float(getMouseXYRelative().x);
-                g.setGradientFill(ColourGradient(colour::ink.withAlpha(.085f),x,16,colour::ink.withAlpha(0.f),x+145,16,true));
+                g.setGradientFill(ColourGradient(colour::accent.withAlpha(.13f),x,16,colour::accent.withAlpha(0.f),x+145,16,true));
                 g.fillRoundedRectangle(getLocalBounds().toFloat(),9);
             }
         }
@@ -185,14 +185,23 @@ struct Left final : Component {
         setSize(224,526);
     }
     void paint(Graphics& g) override{
-        g.fillAll(colour::rail);
+        g.fillAll(colour::base);
+        // All existing controls retain their coordinates; group them into
+        // individual device, monitor, A/B, output and preset cards.
+        for(auto tile:std::array<Rectangle<int>,5>{
+            Rectangle<int>{2,0,getWidth()-4,128},
+            Rectangle<int>{2,131,getWidth()-4,127},
+            Rectangle<int>{2,261,getWidth()-4,97},
+            Rectangle<int>{2,361,getWidth()-4,97},
+            Rectangle<int>{2,461,getWidth()-4,65}})
+            glass(g,tile.toFloat(),colour::rail,11.f);
         auto label=[&](int y,String s){int icon=y==6?7:y==135?6:y==68?8:-1;
             if(icon>=0)if(auto* theme=dynamic_cast<Theme*>(&getLookAndFeel()))theme->glyphs.paint(g,icon,21,float(y+11),.85f);
             int x=icon>=0?36:12;title(g,{x,y,getWidth()-x-8,22},s,14,true,colour::muted);};
         label(6,uiText("Mikrofon","Microphone"));label(68,uiText("Preset suara","Voice preset"));label(135,uiText("Dengar suara sendiri","Monitor your voice"));
         label(262,uiText("Bandingkan suara","Compare audio"));label(363,uiText("Keluaran virtual","Virtual output"));label(465,uiText("Berkas preset","Preset files"));
         title(g,{12,229,58,22},"Volume",14,false,colour::muted);
-        for(int y:{128,258,358,458}) {g.setColour(colour::line.withAlpha(.27f));g.drawHorizontalLine(y,12.f,getWidth()-12.f);}
+
     }
     void resized()override{
         int x=12,w=getWidth()-24;

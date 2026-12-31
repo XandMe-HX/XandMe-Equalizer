@@ -35,6 +35,14 @@ inline int visualCheck(File path) {
             ||ui.plot.getBottom()>ui.db.getY()||ui.plot.getWidth()<400||ui.filters.getHeight()%38!=0||ui.filters.getHeight()<38
             ||ui.undo.getX()<ui.split()+170||ui.hz.getWidth()<110||ui.obs.getX()<ui.split()+180
             ||ui.obs.getRight()>ui.add.getX()||ui.mode.getRight()>ui.getWidth()||ui.plot.getHeight()<105)return 33;
+        if(ui.wideBento){
+            if(ui.plot.getRight()>=ui.chainCard.getX()||ui.plot.getBottom()>=ui.bandCard.getY()||
+               !ui.chainCard.contains(ui.filters.getBounds())||!ui.bandCard.contains(ui.hz.getBounds())||
+               !ui.bandCard.contains(ui.db.getBounds()))return 81;
+        }else{
+            if(ui.plot.getBottom()>=ui.bandCard.getY()||ui.bandCard.getBottom()>ui.chainCard.getY()||
+               !ui.chainCard.contains(ui.filters.getBounds())||ui.filters.getY()<=ui.bandCard.getBottom())return 82;
+        }
         if(ui.left.monitor.getBottom()>ui.sidebar.getHeight()||ui.left.volume.getBottom()>ui.sidebar.getHeight())return 72;
         for(int n=0;n<ui.left.getNumChildComponents();++n){
             auto* c=ui.left.getChildComponent(n);
@@ -128,7 +136,7 @@ inline int visualCheck(File path) {
     a.cfg.bypass=false;a.cfg.enabled.fill(true);
     // RNNoise suppresses stationary broadband noise. Excite it with gliding voiced harmonics.
     // Measure the fully wet chain and its aligned parallel path independently, after warm-up.
-    String results="English controls and performance mode, raw/filtered routing, redo, 12 snapshots, chart invalidation, both themes, alpha mask, OBS filters, route rejection, session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
+    String results="English controls and performance mode, raw/filtered routing, redo, 12 responsive Bento snapshots, chart invalidation, both themes, alpha mask, OBS filters, route rejection, session, undo, bypass, ordering, A/B, headphone playback, 128-frame carry, hidden rendering, geometry OK\n";
     results+="44.1 kHz, 448 frames: bypass adapter round trip ms="+String(bridgeMs,3)+" blocks="+String(int(a.blocks.load()))+"\n";
     bool ok=true;
     for(float mix:{100.f,50.f}){

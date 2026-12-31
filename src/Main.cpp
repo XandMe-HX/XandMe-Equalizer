@@ -224,7 +224,7 @@ public:
         setContentOwned(panel,false);
         panel->setTheme(panel->session.light);
         auto area=Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
-        centreWithSize(std::min(1180,area.getWidth()-24),std::min(770,area.getHeight()-44));
+        centreWithSize(std::min(1360,area.getWidth()-24),std::min(820,area.getHeight()-44));
         panel->hide=[this]{conceal();};
         panel->exit=[]{JUCEApplication::quit();};
         panel->keyOK=registerKey([this]{panel->toggle();});

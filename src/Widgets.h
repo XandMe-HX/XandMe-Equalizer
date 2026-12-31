@@ -323,11 +323,21 @@ struct Meters final : Component {
     }
     void paint(Graphics& g) override {
         using namespace colour;
-        g.fillAll(rail);
+        g.fillAll(base);
+        const int middle=getWidth()/2;
+        for(auto tile:std::array<Rectangle<int>,3>{
+            Rectangle<int>{5,3,std::max(1,middle-99),54},
+            Rectangle<int>{middle-90,3,180,54},
+            Rectangle<int>{middle+94,3,std::max(1,middle-99),54}})
+            glass(g,tile.toFloat(),rail,12.f);
         if(animate){
             const float w=float(getWidth()),h=float(getHeight());
             g.setGradientFill(ColourGradient(accent.withAlpha(.12f),w*.5f,h,accent.withAlpha(0.f),w*.5f,h-32.f,false));
             g.fillRect(0.f,h-32.f,w,32.f);
+            g.setGradientFill(ColourGradient(accent.withAlpha(0.f),0.f,h-1.f,accent.withAlpha(.68f),w*.5f,h-1.f,false));
+            g.fillRect(0.f,h-2.f,w*.5f,1.f);
+            g.setGradientFill(ColourGradient(accent.withAlpha(.68f),w*.5f,h-1.f,accent.withAlpha(0.f),w,h-1.f,false));
+            g.fillRect(w*.5f,h-2.f,w*.5f,1.f);
         }
         g.setColour(line.withAlpha(.32f));g.drawHorizontalLine(0,0.f,float(getWidth()));
         const int w=getWidth(),mid=w/2,span=mid-112;

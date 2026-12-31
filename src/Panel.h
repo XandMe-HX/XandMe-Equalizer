@@ -18,6 +18,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     TextButton undo{uiText("Urungkan","Undo")},bypass{"Bypass"},more{uiText("Pengaturan","Settings")},help{uiText("Panduan","Guide")},add{"+ Filter"},vst{"+ VST3"};
     TextButton start{uiText("Mulai audio","Start audio")},mode{uiText("Tema","Theme")},obs{"OBS Studio"};
     Label status;
+    Rectangle<int> bandCard, chainCard;
+    bool wideBento=false;
     double animation=-1,lastCheck=0;
     bool statusError=false;
     TooltipWindow tips{this,550};
@@ -637,56 +639,91 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         }
         if(redraw)meters.repaint();
     }
-    int split()const{return getWidth()<1000?214:getWidth()<1300?248:280;}
+    // Responsive Bento: devices at left, spectrum and chain side by side on
+    // large screens; compact stacked workspace stays usable at high DPI.
+    int split()const{return getWidth()<1000?218:getWidth()<1300?248:280;}
     void paint(Graphics& g)override{
         using namespace colour;g.fillAll(base);
-        g.setColour(rail);g.fillRect(0,0,split(),getHeight());
-        // One bounded gradient on the message thread, with no desktop blur or DSP work.
+        const float w=float(getWidth()),bottom=float(meters.getY());
         if(session.motion!=2){
-            const float w=float(getWidth());
-            const float y=float(meters.getY());
-            g.setGradientFill(ColourGradient(accent.withAlpha(.18f),w*.65f,y,accent.withAlpha(0.f),w*.65f,std::max(0.f,y-170.f),true));
-            g.fillRect(float(split()),std::max(0.f,y-170.f),w-float(split()),170.f);
+            g.setGradientFill(ColourGradient(accent.withAlpha(.18f),w*.64f,bottom,accent.withAlpha(0.f),w*.64f,std::max(0.f,bottom-170.f),true));
+            g.fillRect(float(split()),std::max(0.f,bottom-170.f),w-float(split()),170.f);
         }
-        g.setColour(line.withAlpha(.23f));g.drawVerticalLine(split()-1,0,float(meters.getY()));
+        // Separated surfaces: one static gradient per tile, no live blur.
+        glass(g,bandCard.toFloat(),rail,13.f);
+        glass(g,chainCard.toFloat(),rail,15.f);
         g.setColour(ink);g.drawImageWithin(mark,12,5,88,44,RectanglePlacement::centred,true);
         title(g,{106,9,split()-110,34},"EQ",19,true);
-        title(g,{split()+16,9,undo.getX()-split()-18,34},uiText("EQ parametrik","Parametric EQ"),20,true);
+        title(g,{split()+16,9,std::max(0,undo.getX()-split()-18),34},uiText("Audio Studio","Audio Studio"),20,true);
         if(undo.getX()-split()>322){
             const bool active=audio.io&&audio.io->isPlaying();
             auto state=Rectangle<int>(split()+174,14,124,25);
-            g.setColour(ink.withAlpha(.085f));g.fillRoundedRectangle(state.toFloat(),12.5f);
+            g.setColour(accent.withAlpha(.12f));g.fillRoundedRectangle(state.toFloat(),12.5f);
             g.setColour(active?cyan:muted);g.fillEllipse(float(state.getX()+11),23.f,7.f,7.f);
             title(g,state.withTrimmedLeft(25),active?(session.cable.isEmpty()?uiText("Tes lokal","Local test"):uiText("Kabel aktif","Cable active")):uiText("Mic mati","Mic off"),14,true,active?ink:muted);
         }
-        title(g,{split()+16,add.getY()-1,164,32},uiText("Rantai filter","Filter chain"),18,true);
-        if(obs.getX()-split()>280)title(g,{split()+146,add.getY()-1,110,32},String(cfg.count)+uiText(" filter"," filters"),14,false,muted);
+        const int labelY=wideBento?chainCard.getY()+7:add.getY()-1;
+        const int labelW=wideBento?chainCard.getWidth()-20:std::max(0,obs.getX()-chainCard.getX()-16);
+        title(g,{chainCard.getX()+12,labelY,labelW,30},uiText("Rantai filter","Filter chain"),17,true);
+        if(wideBento||labelW>255)
+            title(g,{chainCard.getX()+std::min(158,labelW),labelY,std::max(0,labelW-150),30},String(cfg.count)+uiText(" filter"," filters"),13,false,muted);
+        if(wideBento){
+            const auto drawLabel=[&](Component& c,const String& text){
+                title(g,{c.getX()+2,c.getY()-15,c.getWidth()-4,15},text,12,false,muted);
+            };
+            drawLabel(band,uiText("Band","Band"));drawLabel(hz,uiText("Frekuensi","Frequency"));
+            drawLabel(db,uiText("Gain","Gain"));drawLabel(q,uiText("Bandwidth","Bandwidth"));
+        }
     }
     void resized() override {
-        int w=getWidth(),h=getHeight(),x=split()+16,r=w-16,width=r-x;
-        int top=54,bottom=h-60;
+        const int w=getWidth(),h=getHeight(),x=split()+12,r=w-12,width=r-x;
+        const int top=54,bottom=h-60,available=bottom-top,statusY=bottom-29;
         meters.setBounds(0,bottom,w,60);
         start.setBounds(w/2-82,bottom+10,164,40);
-        const int available=bottom-top;
+        // Keep old scrolling behavior and never cut a control in half.
         const int sideHeight=available>=526?available:Left::visibleHeight(available);
-        sidebar.setBounds(0,top,split(),sideHeight);
-        left.setSize(split()-(sidebar.getHeight()<526?10:0),526);
+        sidebar.setBounds(5,top,split()-10,sideHeight);
+        left.setSize(sidebar.getWidth()-(sidebar.getHeight()<526?10:0),526);
         auto head=Rectangle<int>(x,11,width,30);
         mode.setBounds(head.removeFromRight(38));
         for(auto* b:{&help,&more,&bypass,&undo})b->setBounds(head.removeFromRight(w<930?86:96).reduced(2,0));
-        const int desired=std::clamp(int(available*.4),112,330);
-        const int rows=std::max(1,(available-desired-108)/38);
-        const int graphH=available-108-rows*38;
-        plot.setBounds(x,top,width,graphH);
-        auto knobs=Rectangle<int>(x,plot.getBottom()+6,width,28);
-        band.setBounds(knobs.removeFromLeft(94));knobs.removeFromLeft(8);
-        int third=knobs.getWidth()/3;
-        hz.setBounds(knobs.removeFromLeft(third));db.setBounds(knobs.removeFromLeft(third));q.setBounds(knobs);
-        int y=knobs.getBottom()+10;
-        vst.setBounds(r-88,y,88,29);add.setBounds(r-182,y,88,29);obs.setBounds(r-282,y,94,29);
-        filters.setBounds(x,y+34,width,rows*38);list.setSize(width-12,std::max(38,cfg.count*38));
-        status.setBounds(x,bottom-29,width,26);
+        status.setBounds(x,statusY,width,26);
+        wideBento=width>=960&&available>=400;
+        if(wideBento){
+            const int gap=12,graphW=std::clamp(int((width-gap)*.53f),440,width-gap-420);
+            const int chainX=x+graphW+gap,chainW=r-chainX;
+            bandCard={x,statusY-100,graphW,94};
+            plot.setBounds(x,top,graphW,std::max(105,bandCard.getY()-top-gap));
+            const int bx=bandCard.getX()+10,bw=(bandCard.getWidth()-30)/2,by=bandCard.getY()+20;
+            band.setBounds(bx,by,bw,25);hz.setBounds(bx+bw+10,by,bw,25);
+            db.setBounds(bx,by+42,bw,25);q.setBounds(bx+bw+10,by+42,bw,25);
+            chainCard={chainX,top,chainW,statusY-top-5};
+            const int actionsY=top+39;
+            vst.setBounds(chainCard.getRight()-96,actionsY,84,29);
+            add.setBounds(vst.getX()-90,actionsY,84,29);
+            obs.setBounds(add.getX()-100,actionsY,94,29);
+            const int listY=actionsY+36;
+            const int rows=std::max(1,(chainCard.getBottom()-listY-5)/38);
+            filters.setBounds(chainX+8,listY,chainW-16,rows*38);
+        }else{
+            // Vertical fallback for 1366x768 at 125–150% scaling.
+            const int desired=std::clamp(int(available*.4),112,330);
+            const int rows=std::max(1,(available-desired-108)/38);
+            const int graphH=available-108-rows*38;
+            plot.setBounds(x,top,width,graphH);
+            bandCard={x,plot.getBottom()+3,width,34};
+            auto knobs=bandCard.reduced(5,3);
+            band.setBounds(knobs.removeFromLeft(88));knobs.removeFromLeft(5);
+            const int third=knobs.getWidth()/3;
+            hz.setBounds(knobs.removeFromLeft(third));db.setBounds(knobs.removeFromLeft(third));q.setBounds(knobs);
+            const int y=bandCard.getBottom()+7;
+            chainCard={x,y-3,width,34+rows*38+4};
+            vst.setBounds(r-92,y,84,29);add.setBounds(r-182,y,84,29);obs.setBounds(r-282,y,94,29);
+            filters.setBounds(x+6,y+34,width-12,rows*38);
+        }
+        list.setSize(std::max(1,filters.getWidth()-12),std::max(38,cfg.count*38));
     }
+
 };
 }
 
