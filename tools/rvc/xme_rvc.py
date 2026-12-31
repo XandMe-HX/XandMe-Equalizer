@@ -27,11 +27,16 @@ def install(name, source, index=None):
             with (stage/('voice'+ext)).open('xb') as out:
                 shutil.copyfileobj(stream,out,1024**2)
         if source.suffix.lower()=='.zip':
+            if source.stat().st_size>1024**3:raise ValueError("ZIP terlalu besar.")
             with zipfile.ZipFile(source) as z:
                 if len(z.infolist())>128: raise ValueError("Terlalu banyak file.")
+                seen=set()
                 for f in z.infolist():
                     ext=Path(f.filename).suffix.lower()
                     if ext in ('.pth','.index'):
+                        if ext in seen or f.flag_bits&1 or f.compress_type not in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED):
+                            raise ValueError("Gunakan satu model dan satu index tanpa enkripsi.")
+                        seen.add(ext)
                         with z.open(f) as stream: copy(stream,f.file_size,ext)
         else:
             for path,ext in [(source,'.pth'),(index,'.index')]:
@@ -120,12 +125,16 @@ def _live(a):
         raise ValueError('Gunakan headphone atau CABLE-A untuk RVC mic.')
     args=options(a.name,a.pitch,a.rate,a.protect)
     run=engine()
-    q=queue.Queue(2)
+    q=queue.Queue(1)
     dropped=0
     def capture(samples,frames,timing,status):
         nonlocal dropped
-        try: q.put_nowait(samples.copy())
-        except queue.Full: dropped+=1
+        if q.full():
+            try:
+                q.get_nowait()
+                dropped+=1
+            except queue.Empty: pass
+        q.put_nowait(samples.copy())
     with tempfile.TemporaryDirectory() as tmp:
         src=Path(tmp)/'mic.wav'
         dst=Path(tmp)/'out.wav'
@@ -150,7 +159,8 @@ def _live(a):
                     dst.unlink(missing_ok=True)
                     run(**args,input_path=str(src),output_path=str(dst))
                     x,sr=sf.read(dst,dtype='float32',always_2d=True)
-                    x=resample_poly(x.mean(axis=1),48000,sr)[:,None]
+                    mono=x.mean(axis=1)
+                    x=(mono if sr==48000 else resample_poly(mono,48000,sr))[:,None]
                 out.write(np.ascontiguousarray(np.clip(np.nan_to_num(x),-.95,.95),dtype='float32'))
 
 if __name__=='__main__':
