@@ -1,4 +1,6 @@
-# XandMe Equalizer
+# XandMe EQ 0.11.0 (Preview)
+
+Bagian dari XandMe Suite, dengan desain XandMe Liquid Aurora. Binary `XandMe Equalizer.exe`, AppId, folder instalasi, dan repository tetap memakai identitas teknis lama agar integrasi serta pembaruan kompatibel.
 
 Aplikasi mikrofon Windows 11 x64 untuk suara di Discord, game, dan OBS. C++20, JUCE, WASAPI shared 44,1/48 kHz dengan DSP 48 kHz. Tidak mengubah level atau driver Realtek. Lihat [hasil validasi](VALIDATION.md) sebelum memasang versi uji.
 

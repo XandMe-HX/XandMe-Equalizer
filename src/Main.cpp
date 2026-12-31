@@ -217,7 +217,7 @@ class Window final : public DocumentWindow {
 public:
     Panel* panel=nullptr;
     std::unique_ptr<LivingIsland> island;
-    Window():DocumentWindow("XandMe Equalizer  0.4.0",colour::base,allButtons) {
+    Window():DocumentWindow("XandMe EQ  0.11.0",colour::base,allButtons) {
         setUsingNativeTitleBar(false);setTitleBarHeight(34);setResizable(true,true);setResizeLimits(800,432,4096,2304);
         setIcon(trayLogo());
         panel=new Panel;
@@ -244,7 +244,7 @@ public:
 };
 struct Tray final : SystemTrayIconComponent {
     Window& window;
-    explicit Tray(Window& w):window(w){setIconImage(trayLogo(),{});setIconTooltip(uiText("XandMe Equalizer | Klik untuk buka","XandMe Equalizer | Click to open"));}
+    explicit Tray(Window& w):window(w){setIconImage(trayLogo(),{});setIconTooltip(uiText("XandMe EQ | Klik untuk buka","XandMe EQ | Click to open"));}
     void mouseUp(const MouseEvent& e)override{
         if(!e.mods.isPopupMenu()){window.restore();return;}
         PopupMenu m;m.addItem(1,uiText("Buka XandMe","Open XandMe"));m.addItem(4,"Voice Studio...");m.addItem(2,"Bypass",true,window.panel->cfg.bypass);m.addItem(3,uiText("Keluar","Exit"));
@@ -272,8 +272,8 @@ class Application final : public JUCEApplication {
     std::unique_ptr<Tray> tray;
     std::unique_ptr<Measurement> bench;
 public:
-    const String getApplicationName() override {return "XandMe Equalizer";}
-    const String getApplicationVersion() override {return "0.4.0";}
+    const String getApplicationName() override {return "XandMe EQ";}
+    const String getApplicationVersion() override {return "0.11.0";}
     bool moreThanOneInstanceAllowed() override {return true;} // the same binary is used for isolated probes
     void initialise(const String&) override {
         auto args=getCommandLineParameterArray();

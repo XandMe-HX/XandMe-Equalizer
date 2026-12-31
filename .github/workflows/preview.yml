@@ -50,8 +50,21 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           $setup = Get-ChildItem installer/*.exe | Select-Object -First 1
           $target = Join-Path $env:RUNNER_TEMP 'preview-test'
+          $desktop = [Environment]::GetFolderPath('DesktopDirectory')
+          $legacy = Join-Path $desktop 'XandMe Equalizer.lnk'
+          $shell = New-Object -ComObject WScript.Shell
+          $link = $shell.CreateShortcut($legacy)
+          $link.TargetPath = Join-Path $target 'XandMe Equalizer.exe'
+          $link.Save()
           $result = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /NORESTART /DIR=$target" -Wait -PassThru
           if ($result.ExitCode -or !(Test-Path "$target\XandMe Equalizer.exe")) { throw 'install failed' }
+          $newLink = Join-Path $desktop 'XandMe EQ.lnk'
+          if (!(Test-Path $newLink) -or (Test-Path $legacy)) { throw 'shortcut migration failed' }
+          if ($shell.CreateShortcut($newLink).TargetPath -ine (Join-Path $target 'XandMe Equalizer.exe')) { throw 'shortcut target mismatch' }
+          'preserve' | Set-Content "$target\upgrade-sentinel.txt"
+          $result = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /NORESTART /DIR=$target" -Wait -PassThru
+          if ($result.ExitCode -or (Get-Content "$target\upgrade-sentinel.txt") -ne 'preserve') { throw 'in-place reinstall failed' }
+          Remove-Item "$target\upgrade-sentinel.txt"
           $result = Start-Process "$target\unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
           if ($result.ExitCode -or (Test-Path "$target\XandMe Equalizer.exe")) { throw 'uninstall failed' }
       - uses: actions/upload-artifact@v4
@@ -59,3 +72,10 @@ jobs:
           name: XandMeEqualizer-preview
           path: installer/*.exe
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: XandMe-EQ-visual-preview
+          path: dist/ui/
+          if-no-files-found: warn

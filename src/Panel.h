@@ -650,7 +650,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         }
         g.setColour(line.withAlpha(.23f));g.drawVerticalLine(split()-1,0,float(meters.getY()));
         g.setColour(ink);g.drawImageWithin(mark,12,5,88,44,RectanglePlacement::centred,true);
-        title(g,{106,9,split()-110,34},"Equalizer",19,true);
+        title(g,{106,9,split()-110,34},"EQ",19,true);
         title(g,{split()+16,9,undo.getX()-split()-18,34},uiText("EQ parametrik","Parametric EQ"),20,true);
         if(undo.getX()-split()>322){
             const bool active=audio.io&&audio.io->isPlaying();

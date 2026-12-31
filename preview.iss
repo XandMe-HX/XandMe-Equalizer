@@ -1,12 +1,17 @@
 [Setup]
 AppId=XandMeEqualizer
-AppName=XandMe Equalizer
-AppVersion=0.10.0-preview
+AppName=XandMe EQ
+AppPublisher=XandMe
+UninstallDisplayName=XandMe EQ
+UninstallDisplayIcon={app}\XandMe Equalizer.exe
+SetupIconFile=assets\XandMe.ico
+AppVersion=0.11.0-preview
+VersionInfoVersion=0.11.0.0
 DefaultDirName={localappdata}\Programs\XandMeEqualizer
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 OutputDir=installer
-OutputBaseFilename=XandMeEqualizer-Preview
+OutputBaseFilename=XandMe-EQ-0.11.0-Preview
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
@@ -19,5 +24,31 @@ Source: "tools\rvc\*.py"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
 Source: "tools\rvc\RESOURCE-AND-DIRECTMIC.md"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
 Source: "tools\rvc\RVC.md"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
 [Icons]
-Name: "{userprograms}\XandMe Equalizer"; Filename: "{app}\XandMe Equalizer.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\XandMe Equalizer"; Filename: "{app}\XandMe Equalizer.exe"; WorkingDir: "{app}"
+Name: "{userprograms}\XandMe EQ"; Filename: "{app}\XandMe Equalizer.exe"; WorkingDir: "{app}"; IconFilename: "{app}\XandMe Equalizer.exe"
+Name: "{userdesktop}\XandMe EQ"; Filename: "{app}\XandMe Equalizer.exe"; WorkingDir: "{app}"; IconFilename: "{app}\XandMe Equalizer.exe"
+
+[Code]
+// Remove only a legacy link that resolves to this exact installed program.
+// A link to an older backup or a user's unrelated shortcut is preserved.
+procedure RemoveLegacyLink(const LinkPath, TargetPath: String);
+var
+  Shell, Link: Variant;
+begin
+  if not FileExists(LinkPath) then exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(LinkPath);
+    if CompareText(Link.TargetPath, TargetPath) = 0 then
+      if not DeleteFile(LinkPath) then Log('Could not remove legacy shortcut: ' + LinkPath);
+  except
+    Log('Legacy shortcut left unchanged: ' + LinkPath);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then begin
+    RemoveLegacyLink(ExpandConstant('{userprograms}\XandMe Equalizer.lnk'), ExpandConstant('{app}\XandMe Equalizer.exe'));
+    RemoveLegacyLink(ExpandConstant('{userdesktop}\XandMe Equalizer.lnk'), ExpandConstant('{app}\XandMe Equalizer.exe'));
+  end;
+end;
