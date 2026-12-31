@@ -27,7 +27,7 @@ inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool f
     g.setGradientFill(ColourGradient(colour::line.withAlpha(.48f),r.getX(),r.getY(),
                                       colour::line.withAlpha(.21f),r.getX(),r.getBottom(),false));
     if(focus)g.setColour(colour::accent);
-    g.drawRoundedRectangle(r,radius,focus?2.f:1.f);
+    g.drawRoundedRectangle(r,radius,focus?1.7f:1.f);
 }
 struct Theme final : LookAndFeel_V4 {
     Glyphs glyphs;
@@ -89,7 +89,7 @@ struct Theme final : LookAndFeel_V4 {
             g.setGradientFill(ColourGradient(accent.brighter(.12f),surface.getX(),surface.getY(),accent.darker(.23f),surface.getX(),surface.getBottom(),false));g.fillRoundedRectangle(surface,surface.getHeight()*.5f);
             if(hover||focus){
                 g.setColour(Colours::white.withAlpha(focus?1.f:.34f));
-                g.drawRoundedRectangle(surface.reduced(3),surface.getHeight()*.5f-3,focus?2.f:1.3f);
+                g.drawRoundedRectangle(surface.reduced(3),surface.getHeight()*.5f-3,1.3f);
             }
             return;
         }
@@ -97,7 +97,7 @@ struct Theme final : LookAndFeel_V4 {
         auto fill=bg.interpolatedWith(b.getToggleState()||bg==ink?base:ink,down?.15f:hover?.08f:0.f);
         if(bg==ink||b.getToggleState()){
             g.setColour(fill);g.fillRoundedRectangle(down?r.reduced(2):r,16);
-            if(focus){g.setColour(fill.contrasting());g.drawRoundedRectangle(r.reduced(2),14,2);}
+            if(focus){g.setColour(base);g.drawRoundedRectangle(r.reduced(2),14,1);}
         }else glass(g,r,fill.withMultipliedAlpha(b.isEnabled()?1.f:.48f),15,focus);
     }
     void drawButtonText(Graphics& g,TextButton& b,bool hover,bool down)override{
@@ -147,7 +147,7 @@ struct Theme final : LookAndFeel_V4 {
         g.setColour(on?Colours::white:rail);g.fillEllipse(on?17.f:4.f,y-6,12,12);
         g.setColour(b.isEnabled()&&on?ink:muted);g.setFont(font(15));
         g.drawText(b.getButtonText(),40,0,b.getWidth()-41,b.getHeight(),Justification::centredLeft,true);
-        if(b.hasKeyboardFocus(true)){g.setColour(ink);g.drawRoundedRectangle(b.getLocalBounds().toFloat().reduced(1),5,2);}
+        if(b.hasKeyboardFocus(true)){g.setColour(ink);g.drawRoundedRectangle(b.getLocalBounds().toFloat().reduced(1),5,1);}
     }
     void drawLinearSlider(Graphics& g,int x,int y,int w,int h,float pos,float,float,Slider::SliderStyle,Slider& s)override{
         using namespace colour;
@@ -156,7 +156,6 @@ struct Theme final : LookAndFeel_V4 {
         g.setColour(accent.withAlpha(s.isEnabled()?.85f:.24f));g.fillRoundedRectangle(float(x),cy-1.5f,std::max(0.f,pos-x),3,1.5f);
         if(s.hasKeyboardFocus(true)||s.isMouseOverOrDragging()){g.setColour(accent.withAlpha(.2f));g.fillEllipse(pos-9,cy-9,18,18);}
         g.setColour(s.isEnabled()?accent:line);g.fillEllipse(pos-5,cy-5,10,10);
-        if(s.hasKeyboardFocus(true)){g.setColour(ink);g.drawEllipse(pos-8,cy-8,16,16,2);}
     }
 };
 inline void title(Graphics& g,Rectangle<int> r,const String& text,float size=15,bool strong=false,
