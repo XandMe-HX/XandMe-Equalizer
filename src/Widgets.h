@@ -5,13 +5,13 @@
 
 namespace xm {
 namespace colour {
-inline Colour base{0xff0c1315},rail{0xff141e21},field{0xff203034},ink{0xffeef7f5},muted{0xffa7bdbb},
-    line{0xff889e9b},amber{0xffeec479},red{0xffff8585},accent{0xff61e3bf},cyan{0xff7bdceb},violet{0xffa0b9e4};
+inline Colour base{0xff0b1020},rail{0xff171e34},field{0xff25304b},ink{0xfff5f7ff},muted{0xffbbc6df},
+    line{0xff889e9b},amber{0xffeec479},red{0xffff8585},accent{0xff9dbaff},cyan{0xff7bdceb},violet{0xffa0b9e4};
 inline void palette(bool light){
-    base=Colour(light?0xfff4f8f7:0xff0c1315);rail=Colour(light?0xffe5efec:0xff141e21);
-    field=Colour(light?0xffffffff:0xff203034);ink=Colour(light?0xff122825:0xffeef7f5);
-    muted=Colour(light?0xff445e59:0xffa7bdbb);line=Colour(light?0xff708985:0xff889e9b);
-    accent=Colour(light?0xff006751:0xff61e3bf);cyan=Colour(light?0xff12667c:0xff7bdceb);violet=Colour(light?0xff465f93:0xffa0b9e4);
+    base=Colour(light?0xffedf2ff:0xff0b1020);rail=Colour(light?0xffffffff:0xff171e34);
+    field=Colour(light?0xffffffff:0xff25304b);ink=Colour(light?0xff121c36:0xfff5f7ff);
+    muted=Colour(light?0xff425374:0xffbbc6df);line=Colour(light?0xff708985:0xff889e9b);
+    accent=Colour(light?0xff224fac:0xff9dbaff);cyan=Colour(light?0xff12667c:0xff7bdceb);violet=Colour(light?0xff465f93:0xffa0b9e4);
     amber=Colour(light?0xff924905:0xffeec479);red=Colour(light?0xffb42024:0xffff8585);
 }
 }
@@ -21,8 +21,8 @@ inline Image headerMark(){return logo().getClippedImage({0,64,256,128});}
 inline Font font(float size=15.f,bool bold=false){return Font(FontOptions("Segoe UI",size,bold?Font::bold:Font::plain));}
 inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool focus=false){
     if(r.isEmpty())return;
-    radius=std::min(radius,8.f);
-    g.setColour(body);
+    radius=std::min(radius,r.getHeight()*.5f);
+    g.setGradientFill(ColourGradient(body.interpolatedWith(colour::ink,.045f),r.getX(),r.getY(),body,r.getRight(),r.getBottom(),false));
     g.fillRoundedRectangle(r,radius);
     g.setGradientFill(ColourGradient(colour::line.withAlpha(.48f),r.getX(),r.getY(),
                                       colour::line.withAlpha(.21f),r.getX(),r.getBottom(),false));
@@ -87,7 +87,7 @@ struct Theme final : LookAndFeel_V4 {
         if(b.getComponentID()=="transport"){
             auto surface=down?r.reduced(2):r;
             g.setColour(hover?accent.interpolatedWith(ink,.12f):accent);
-            g.fillRoundedRectangle(surface,8.f);
+            g.fillRoundedRectangle(surface,22.f);
             if(hover||focus){
                 g.setColour(base.withAlpha(focus?1.f:.34f));
                 g.drawRoundedRectangle(surface.reduced(3),5.f,focus?2.f:1.3f);
@@ -236,7 +236,7 @@ struct Graph final : Component {
         auto a=area();
         g.fillAll(base);
         auto face=getLocalBounds().toFloat().reduced(1);
-        glass(g,face,rail,17);
+        glass(g,face,rail,26);
         auto glow=ColourGradient(accent.withAlpha(.105f),xFor(config.bands[band].hz),0,accent.withAlpha(0.f),xFor(config.bands[band].hz),float(getHeight()),true);
         g.setGradientFill(glow);g.fillRoundedRectangle(face,17);
         for(int v:{-12,0,12}){

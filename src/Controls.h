@@ -31,7 +31,7 @@ struct Grip final : Component {
     int offset=0;
     void mouseDrag(const MouseEvent& e) override {
         int distance=e.getDistanceFromDragStartY();
-        offset=juce::roundToInt(distance/38.f);if(auto* parent=getParentComponent())parent->repaint();
+        offset=juce::roundToInt(distance/48.f);if(auto* parent=getParentComponent())parent->repaint();
     }
     void mouseUp(const MouseEvent& e) override {offset=0;if(e.mouseWasDraggedSinceMouseDown())move(e.getDistanceFromDragStartY());if(auto* p=getParentComponent())p->repaint();}
 };
@@ -52,9 +52,9 @@ struct Row final : Component {
     void resized()override{
         auto r=getLocalBounds().reduced(2,3);
         grip.setBounds(r.removeFromLeft(20));
-        erase.setBounds(r.removeFromRight(34).reduced(2,0));
-        down.setBounds(r.removeFromRight(34).reduced(2,0));
-        up.setBounds(r.removeFromRight(34).reduced(2,0));
+        erase.setBounds(r.removeFromRight(48));
+        down.setBounds(r.removeFromRight(48));
+        up.setBounds(r.removeFromRight(48));
         on.setBounds(r.removeFromLeft(std::min(194,r.getWidth()/2)));
         amount.setBounds(r.withSizeKeepingCentre(std::min(360,r.getWidth()),r.getHeight()).reduced(4,0));
         editor.setBounds(r.reduced(6,0));
@@ -114,7 +114,7 @@ struct FilterList final : Component {
             r.editor.onClick=[this,id]{edit(id);};
             r.up.onClick=[this,id]{shift(id,-1);};
             r.down.onClick=[this,id]{shift(id,1);};
-            r.grip.move=[this,id](int pixels){shift(id,juce::roundToInt(pixels/38.f));};
+            r.grip.move=[this,id](int pixels){shift(id,juce::roundToInt(pixels/48.f));};
             r.erase.onClick=[this,id]{remove(id);};
         }
     }
@@ -127,7 +127,7 @@ struct FilterList final : Component {
         changed();
     }
     void resized()override{
-        for(int n=0;n<cfg.count;++n)rows[cfg.order[n]].setBounds(0,n*38,getWidth(),38);
+        for(int n=0;n<cfg.count;++n)rows[cfg.order[n]].setBounds(0,n*48,getWidth(),48);
     }
     void refresh(const Session& s,const Rack& rack) {
         for(auto& r:rows) {
@@ -138,19 +138,19 @@ struct FilterList final : Component {
                 r.refresh(cfg,s.labels[i].isNotEmpty()?s.labels[i]:i<Builtins?String(filterLabel(i)):s.saved[i-Builtins].name,loaded);
             }
         }
-        setSize(getWidth(),std::max(38,cfg.count*38));resized();repaint();
+        setSize(getWidth(),std::max(48,cfg.count*48));resized();repaint();
     }
     void paintOverChildren(Graphics& g)override{
         for(int n=0;n<cfg.count;++n)if(int delta=rows[cfg.order[n]].grip.offset){
             int dest=std::clamp(n+delta,0,cfg.count-1);
-            int y=std::clamp((dest+(delta>0?1:0))*38,1,getHeight()-1);
+            int y=std::clamp((dest+(delta>0?1:0))*48,1,getHeight()-1);
             g.setColour(colour::ink);g.fillRect(0,y-1,getWidth(),2);
         }
     }
     void paint(Graphics& g)override{
         if(!cfg.count)title(g,getLocalBounds(),uiText("Belum ada filter. Pilih Tambah filter.","No filters. Select + Filter."));
         for(int i=1;i<cfg.count;++i){
-            g.setColour(colour::line.withAlpha(.17f));g.drawHorizontalLine(i*38,0.f,float(getWidth()));
+            g.setColour(colour::line.withAlpha(.17f));g.drawHorizontalLine(i*48,0.f,float(getWidth()));
         }
     }
 };
