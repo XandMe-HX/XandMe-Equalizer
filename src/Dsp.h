@@ -189,6 +189,7 @@ class Engine {
     bool hasWet=false;
     std::array<float,16800> delayLine{};
     int gateRemaining=0,delayHead=0,delayCount=0;
+    bool gateTriggered=false;
     float expanded=1;
     static float rms(const Block& b) {
         float sum=0;for(float x:b)sum+=x*x;return std::sqrt(sum/N);
@@ -238,6 +239,16 @@ public:
         if(!c.active(Notch))notch=Biquad{};
         if(!c.active(Denoise)) hasWet=false;
         if(!c.active(RoomEcho))delayCount=0;
+        if(!c.active(Gate)){
+            gateTriggered=false;
+            gateRemaining=0;
+            thresholdEnv=open=0;
+        }
+        if(!c.active(Expander))expanded=1;
+        if(!c.active(Comp))compEnv=0;
+        if(!c.active(Agc))gain=1;
+        if(!c.active(Limit))lim=1;
+        if(!c.active(Tail)){tail=0;smooth=1;}
         if(c.bypass) return;
         for(int n=0;n<c.count;++n) {
             const int id=c.order[n]; if(!c.enabled[id]) continue;
@@ -274,10 +285,16 @@ public:
                     float openRate=1-std::exp(-4.6f/(48*c.gateAttack));
                     for(auto& x:b) {
                         thresholdEnv=std::max(std::abs(x),thresholdEnv*.9994f);
-                        bool pass=thresholdEnv>(open>.5f?closeCut:cut);
-                        if(pass)gateRemaining=int(c.gateHold*48);
-                        else if(gateRemaining>0){--gateRemaining;pass=true;}
-                        open+=((pass?1.f:0.f)-open)*(pass?openRate:closeRate);
+                        // Hysteresis follows the detector, independent of the gain ramp.
+                        if(thresholdEnv>(gateTriggered?closeCut:cut)){
+                            gateTriggered=true;
+                            gateRemaining=int(c.gateHold*48);
+                        }else if(gateRemaining>0){
+                            --gateRemaining;
+                        }else{
+                            gateTriggered=false;
+                        }
+                        open+=((gateTriggered?1.f:0.f)-open)*(gateTriggered?openRate:closeRate);
                         x*=open;
                     }
                     break;

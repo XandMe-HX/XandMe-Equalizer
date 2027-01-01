@@ -83,6 +83,29 @@ int main(int argc,char** argv) try {
     check(std::abs(response(alone(Hum),1000))<.1,"notch passband");
     check(response(alone(High),15)<-20,"high pass");
     check(response(alone(Gate),1000,.0001f)<-30,"gate");
+    c=alone(Gate);
+    c.value[Gate]=-40;
+    c.gateHysteresis=6;
+    c.gateAttack=200;
+    c.gateHold=0;
+    b.fill(.011f);
+    e.run(c,b);
+    for(int i=0;i<25;++i){b.fill(.008f);e.run(c,b);}
+    check(b.back()>.0079f,"gate retains speech between thresholds during attack");
+    c.bypass=true;
+    e.run(c,b);
+    c.bypass=false;
+    b.fill(.008f);
+    e.run(c,b);
+    check(b.back()==0,"gate requires fresh opening after bypass");
+    c=alone(Expander);
+    for(int i=0;i<30;++i){b.fill(0);e.run(c,b);}
+    c.enabled[Expander]=false;
+    e.run(c,b);
+    c.enabled[Expander]=true;
+    b.fill(.03f);
+    e.run(c,b);
+    check(b.front()==.03f,"expander starts at unity after reactivation");
     check(response(alone(Comp),1000,.8f)<-4,"compression");
     check(response(alone(Agc),1000,.03f,4)>2,"AGC gain");
     check(response(alone(Agc),1000,.0001f,2)<.2,"AGC noise floor");
