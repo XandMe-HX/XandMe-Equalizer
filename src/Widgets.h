@@ -5,13 +5,13 @@
 
 namespace xm {
 namespace colour {
-inline Colour base{0xff0d0e11},rail{0xff191b20},field{0xff26292f},ink{0xfff7f8fa},muted{0xffc2c6ce},
-    line{0xff9196a1},amber{0xffeec479},red{0xffff8585},accent{0xffa8d9fc},cyan{0xff7bdceb},violet{0xffa0b9e4};
+inline Colour base{0xff100910},rail{0xff301c29},field{0xff462837},ink{0xfffffafb},muted{0xffefd9df},
+    line{0xffcfacb8},amber{0xffeec479},red{0xffff8585},accent{0xfffffcfb},cyan{0xffffac99},violet{0xfff8a6c8};
 inline void palette(bool light){
-    base=Colour(light?0xfff2f3f5:0xff0d0e11);rail=Colour(light?0xffffffff:0xff191b20);
-    field=Colour(light?0xffffffff:0xff26292f);ink=Colour(light?0xff17191c:0xfff7f8fa);
-    muted=Colour(light?0xff49515e:0xffc2c6ce);line=Colour(light?0xff708985:0xff9196a1);
-    accent=Colour(light?0xff224fac:0xffa8d9fc);cyan=Colour(light?0xff12667c:0xff7bdceb);violet=Colour(light?0xff465f93:0xffa0b9e4);
+    base=Colour(light?0xfffff5f2:0xff100910);rail=Colour(light?0xfffffafa:0xff301c29);
+    field=Colour(light?0xfffffafa:0xff462837);ink=Colour(light?0xff321722:0xfffffafb);
+    muted=Colour(light?0xff693848:0xffefd9df);line=Colour(light?0xff986372:0xffcfacb8);
+    accent=Colour(light?0xff51182d:0xfffffcfb);cyan=Colour(light?0xff943959:0xffffac99);violet=Colour(light?0xff783d66:0xfff8a6c8);
     amber=Colour(light?0xff924905:0xffeec479);red=Colour(light?0xffb42024:0xffff8585);
 }
 }
@@ -22,9 +22,9 @@ inline Font font(float size=15.f,bool bold=false){return Font(FontOptions("Segoe
 inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool focus=false){
     if(r.isEmpty())return;
     radius=std::min(radius,r.getHeight()*.5f);
-    g.setGradientFill(ColourGradient(body.interpolatedWith(colour::ink,radius>=24?.075f:.025f),r.getX(),r.getY(),body,r.getRight(),r.getBottom(),false));
+    g.setGradientFill(ColourGradient(body.interpolatedWith(colour::ink,radius>=24?.12f:.045f),r.getX(),r.getY(),body,r.getRight(),r.getBottom(),false));
     g.fillRoundedRectangle(r,radius);
-    g.setGradientFill(ColourGradient(colour::ink.withAlpha(radius>=24?.32f:.12f),r.getX(),r.getY(),
+    g.setGradientFill(ColourGradient(colour::ink.withAlpha(radius>=24?.55f:.22f),r.getX(),r.getY(),
                                       colour::ink.withAlpha(.055f),r.getX(),r.getBottom(),false));
     if(focus)g.setColour(colour::accent);
     g.drawRoundedRectangle(r,radius,focus?2.f:1.f);
@@ -110,7 +110,7 @@ struct Theme final : LookAndFeel_V4 {
     Font getComboBoxFont(ComboBox&) override{return font(16);}
     void drawComboBox(Graphics& g,int w,int h,bool down,int,int,int,int,ComboBox& box)override{
         using namespace colour;
-        glass(g,box.getLocalBounds().toFloat().reduced(1),down?field.interpolatedWith(ink,.09f):field,13,box.hasKeyboardFocus(true));
+        glass(g,box.getLocalBounds().toFloat().reduced(1),down?field.interpolatedWith(ink,.09f):field,21,box.hasKeyboardFocus(true));
         float x=w-16.f,y=h*.5f;
         g.setColour(muted);g.drawLine(x-4,y-2,x,y+2,1.5f);g.drawLine(x,y+2,x+4,y-2,1.5f);
     }
@@ -124,7 +124,7 @@ struct Theme final : LookAndFeel_V4 {
             g.fillRoundedRectangle(surface,22.f);
             if(hover||focus){
                 g.setColour(base.withAlpha(focus?1.f:.34f));
-                g.drawRoundedRectangle(surface.reduced(3),5.f,focus?2.f:1.3f);
+                g.drawRoundedRectangle(surface.reduced(3),19.f,focus?2.f:1.3f);
             }
             return;
         }
@@ -133,7 +133,7 @@ struct Theme final : LookAndFeel_V4 {
         if(bg==ink||b.getToggleState()){
             g.setColour(fill);g.fillRoundedRectangle(down?r.reduced(2):r,16);
             if(focus){g.setColour(fill.contrasting());g.drawRoundedRectangle(r.reduced(2),14,2);}
-        }else glass(g,r,fill.withMultipliedAlpha(b.isEnabled()?1.f:.48f),15,focus);
+        }else glass(g,r,fill.withMultipliedAlpha(b.isEnabled()?1.f:.48f),22,focus);
     }
     void drawButtonText(Graphics& g,TextButton& b,bool hover,bool down)override{
         auto id=b.getComponentID();
@@ -271,7 +271,7 @@ struct Graph final : Component {
         g.fillAll(base);
         auto face=getLocalBounds().toFloat().reduced(1);
         glass(g,face,rail,26);
-        auto glow=ColourGradient(accent.withAlpha(.105f),xFor(config.bands[band].hz),0,accent.withAlpha(0.f),xFor(config.bands[band].hz),float(getHeight()),true);
+        auto glow=ColourGradient(violet.withAlpha(.27f),xFor(config.bands[band].hz),0,accent.withAlpha(0.f),xFor(config.bands[band].hz),float(getHeight()),true);
         g.setGradientFill(glow);g.fillRoundedRectangle(face,26);
         for(int v:{-12,0,12}){
             float y=yFor(v);g.setColour(v==0?line.withAlpha(.65f):line.withAlpha(.23f));
@@ -360,9 +360,9 @@ struct Meters final : Component {
     void paint(Graphics& g) override {
         using namespace colour;
         g.fillAll(base);
-        g.setColour(line.withAlpha(.32f));g.drawHorizontalLine(0,0.f,float(getWidth()));
+        glass(g,getLocalBounds().toFloat().reduced(6.f,1.f),rail,28.f);
         const int w=getWidth(),mid=w/2,span=mid-112;
-        int offset=pet?64:18;
+        int offset=pet?64:32;
         if(pet)cat(g,32.f,29.f);
         auto bar=[&](int x,int len,float value,String name){
             float db=decibels(value);
@@ -374,9 +374,9 @@ struct Meters final : Component {
             }
         };
         bar(offset,span-offset,in,uiText("Masuk","Input"));
-        bar(mid+112,span-18,out,uiText("Keluar","Output"));
-        title(g,{mid+112,41,span-18,17},info,12,false,muted,Justification::centredRight);
-        title(g,{offset,41,span-offset,17},"XandMe EQ   /   0.11.0",12,false,muted);
+        bar(mid+112,span-32,out,uiText("Keluar","Output"));
+        title(g,{mid+112,40,span-32,17},info,12,false,muted,Justification::centredRight);
+        title(g,{offset,40,span-offset,17},"XandMe EQ   /   0.11.0",12,false,muted);
     }
 };
 }
