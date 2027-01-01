@@ -233,7 +233,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(error.isNotEmpty())say(error,true);
         else say(!wantsAudio?uiText("Audio berhenti","Audio stopped"):session.cable.isEmpty()?uiText("Tes lokal aktif | Suara belum dikirim ke aplikasi lain","Local test active | Audio stays in this app"):uiText("Aktif | Pilih CABLE Output di Discord atau OBS","Active | Select CABLE Output in Discord or OBS"));
         start.setButtonText(wantsAudio?uiText("Hentikan audio","Stop audio"):uiText("Mulai audio","Start audio"));
-        activity();repaint(0,0,getWidth(),54);
+        activity();resized();repaint(0,0,getWidth(),54);
     }
     bool ensureAudio(){
         if(!audio.io){session.guided=true;wantsAudio=true;reopen();}
@@ -657,14 +657,14 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         const int preset=left.presets.getSelectedId();
         auto tint=preset==0?accent:preset%2?cyan:violet;
         g.setGradientFill(ColourGradient(tint.withAlpha(.13f),0.f,0.f,tint.withAlpha(0.f),float(getWidth())*.78f,float(getHeight()),true));
-        g.fillAll();
+        g.fillRect(0,0,split(),meters.getY());
         title(g,{16,0,135,54},"XandMe EQ",21,true);
         const bool active=audio.io&&audio.io->isPlaying();
-        const int islandWidth=std::min(undo.getX()-159,active?338:290);
+        const int islandWidth=bypass.getRight()-148+4;
         Rectangle<int> island(148,3,islandWidth,48);
         glass(g,island.toFloat(),rail,24);
         g.setColour(active?tint:muted);g.fillEllipse(162.f,23.f,8.f,8.f);
-        title(g,island.withTrimmedLeft(32).withTrimmedRight(10),
+        title(g,island.withTrimmedLeft(32).withTrimmedRight(96),
             (preset?left.presets.getText():uiText("Kustom","Custom"))+(active?"  /  ON":"  /  OFF"),15,true);
         glass(g,bandCard.toFloat(),rail,26);
         title(g,{chainCard.getX()+8,chainCard.getY(),std::max(0,bass.getX()-chainCard.getX()-12),48},
@@ -679,7 +679,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         left.setSize(sidebar.getWidth()-(sidebar.getHeight()<724?10:0),724);
         auto head=Rectangle<int>(12,3,w-24,48);
         mode.setBounds(head.removeFromRight(48));
-        for(auto* b:{&help,&more,&bypass,&undo})b->setBounds(head.removeFromRight(w<930?86:100).reduced(2,0));
+        for(auto* b:{&help,&more,&undo})b->setBounds(head.removeFromRight(w<930?86:100).reduced(2,0));
+        bypass.setBounds(std::min(wantsAudio?408:368,undo.getX()-98),3,88,48);
         status.setBounds(x,statusY,width,26);
         const int rows=std::max(1,(available-135-std::max(105,int(available*.41)))/48);
         const int graphH=available-135-rows*48;

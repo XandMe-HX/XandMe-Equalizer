@@ -218,7 +218,7 @@ public:
     Panel* panel=nullptr;
     std::unique_ptr<LivingIsland> island;
     Window():DocumentWindow("XandMe EQ  0.11.0",colour::base,allButtons) {
-        setUsingNativeTitleBar(false);setTitleBarHeight(34);setResizable(true,true);setResizeLimits(800,432,4096,2304);
+        setUsingNativeTitleBar(false);setTitleBarHeight(48);setResizable(true,true);setResizeLimits(800,480,4096,2304);
         setIcon(trayLogo());
         panel=new Panel;
         setContentOwned(panel,false);

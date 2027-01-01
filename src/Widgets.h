@@ -30,6 +30,40 @@ inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool f
     g.drawRoundedRectangle(r,radius,focus?2.f:1.f);
 }
 struct Theme final : LookAndFeel_V4 {
+    struct CaptionButton final : Button,private juce::Timer {
+        const int type;
+        float opacity=0,goal=0;
+        explicit CaptionButton(int t):Button(t==DocumentWindow::closeButton?"Close":t==DocumentWindow::minimiseButton?"Minimise":"Maximise"),type(t){}
+        void buttonStateChanged()override{
+            goal=isMouseOverOrDragging()?1.f:0.f;
+            if(motionEnabled())startTimer(16);else{opacity=goal;repaint();}
+        }
+        void timerCallback()override{
+            opacity+=(goal-opacity)*.27f;
+            if(!isShowing()||std::abs(goal-opacity)<.01f){opacity=goal;stopTimer();}
+            repaint();
+        }
+        void paintButton(Graphics& g,bool,bool down)override{
+            const bool close=type==DocumentWindow::closeButton;
+            g.setColour((close?Colour(0xffc63149):colour::field).withAlpha(opacity));
+            g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(2),9);
+            g.setColour(close&&opacity>.5f?Colours::white:colour::ink);
+            const float x=getWidth()*.5f,y=getHeight()*.5f+(down?1.f:0.f);
+            if(close){g.drawLine(x-5,y-5,x+5,y+5,1.25f);g.drawLine(x-5,y+5,x+5,y-5,1.25f);}
+            else if(type==DocumentWindow::minimiseButton)g.drawLine(x-5,y+3,x+5,y+3,1.25f);
+            else if(getToggleState()){g.drawRect(x-5,y-3,8.f,8.f,1.f);g.drawLine(x-3,y-5,x+5,y-5);g.drawLine(x+5,y-5,x+5,y+3);}
+            else g.drawRect(x-5,y-5,10.f,10.f,1.f);
+            if(hasKeyboardFocus(true)){g.setColour(colour::accent);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(2),9,2);}
+        }
+    };
+    Button* createDocumentWindowButton(int type)override{return new CaptionButton(type);}
+    void positionDocumentWindowButtons(DocumentWindow&,int x,int y,int w,int h,Button* minBtn,Button* maxBtn,Button* closeBtn,bool)override{
+        int right=x+w;
+        for(auto* b:{closeBtn,maxBtn,minBtn})if(b){right-=48;b->setBounds(right,y,48,h);}
+    }
+    void drawDocumentWindowTitleBar(DocumentWindow&,Graphics& g,int w,int h,int,int,const Image*,bool)override{
+        g.setColour(colour::base);g.fillRect(0,0,w,h);
+    }
     Glyphs glyphs;
     Theme(){setDefaultSansSerifTypefaceName("Segoe UI");apply(false);}
     void apply(bool light){
@@ -238,7 +272,7 @@ struct Graph final : Component {
         auto face=getLocalBounds().toFloat().reduced(1);
         glass(g,face,rail,26);
         auto glow=ColourGradient(accent.withAlpha(.105f),xFor(config.bands[band].hz),0,accent.withAlpha(0.f),xFor(config.bands[band].hz),float(getHeight()),true);
-        g.setGradientFill(glow);g.fillRoundedRectangle(face,17);
+        g.setGradientFill(glow);g.fillRoundedRectangle(face,26);
         for(int v:{-12,0,12}){
             float y=yFor(v);g.setColour(v==0?line.withAlpha(.65f):line.withAlpha(.23f));
             g.drawHorizontalLine(int(y),a.getX(),a.getRight());
@@ -275,7 +309,7 @@ struct Graph final : Component {
             layer.addTransform(AffineTransform::scale(scale));drawChart(layer);
             cachedBand=band;cachedBase=base;
         }
-        if(reveal<1){g.fillAll(base);g.reduceClipRegion(0,0,int(getWidth()*reveal),getHeight());}
+        if(reveal<1)g.setOpacity(reveal);
         g.drawImageTransformed(chart,AffineTransform::scale(1.f/scale));
         if(std::none_of(levels.begin(),levels.end(),[](float v){return v>0;}))return;
         spectrum.clear();spectrum.startNewSubPath(a.getX(),a.getBottom());

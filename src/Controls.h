@@ -60,7 +60,7 @@ struct Row final : Component {
         editor.setBounds(r.reduced(6,0));
     }
     void paint(Graphics& g)override{
-        g.setColour(colour::field.withAlpha(.58f));g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(1,2),8.f);
+        g.setColour(colour::field.withAlpha(isMouseOver(true)?.76f:.22f));g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(1,1),14.f);
         if(isMouseOver(true)||grip.offset){
             g.setColour(colour::accent.withAlpha(grip.offset?.17f:.08f));
             g.fillRoundedRectangle(getLocalBounds().toFloat(),9);
