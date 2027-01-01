@@ -57,7 +57,7 @@ struct Row final : Component {
         up.setBounds(r.removeFromRight(48));
         on.setBounds(r.removeFromLeft(std::min(194,r.getWidth()/2)));
         amount.setBounds(r.withSizeKeepingCentre(std::min(360,r.getWidth()),r.getHeight()).reduced(4,0));
-        editor.setBounds(r.reduced(6,0));
+        if(!plugin&&(id==Gate||id==VoicePitch)){auto e=r.removeFromRight(std::min(94,r.getWidth()/3));editor.setBounds(e.reduced(3,5));amount.setBounds(r.reduced(4,0));}else editor.setBounds(r.reduced(6,0));
     }
     void paint(Graphics& g)override{
         g.setColour(colour::field.withAlpha(isMouseOver(true)?.76f:.22f));g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(1,1),14.f);
@@ -75,13 +75,14 @@ struct Row final : Component {
     void mouseExit(const MouseEvent&)override{repaint();}
     void refresh(const Config& c,String text,bool loaded) {
         plugin=id>=Builtins;
+        if(id==VoicePitch&&text==filterLabel(id))text=uiText("Voice Changer","Voice Changer");
         on.setButtonText(text);on.setTooltip(text);on.setTitle(text);
         on.setToggleState(c.enabled[id]&&loaded,dontSendNotification);
         on.setEnabled(loaded);
         up.setEnabled(c.index(id)>0);down.setEnabled(c.index(id)<c.count-1);
         up.setTitle(uiText("Naikkan ","Move up ")+text);down.setTitle(uiText("Turunkan ","Move down ")+text);erase.setTitle(uiText("Hapus ","Remove ")+text);
-        amount.setVisible(!plugin);editor.setVisible(plugin);
-        editor.setButtonText(loaded?uiText("Buka editor","Open editor"):uiText("Pilih ulang VST3","Reselect VST3"));
+        amount.setVisible(!plugin);editor.setVisible(plugin||id==Gate||id==VoicePitch);
+        editor.setButtonText(id==Gate||id==VoicePitch?uiText("Atur","Settings"):loaded?uiText("Buka editor","Open editor"):uiText("Pilih ulang VST3","Reselect VST3"));
         if(!plugin){
             auto range=ranges[id];
             String label=String(filterLabel(id));
@@ -91,8 +92,9 @@ struct Row final : Component {
             setup(amount,label,range.lo,range.hi,range.step," "+String(range.unit));
             amount.setValue(c.value[id],dontSendNotification);
             amount.setEnabled(c.enabled[id]);amount.setDoubleClickReturnValue(true,range.initial);
-            amount.setMouseDragSensitivity(250);
+            amount.setMouseDragSensitivity(180);
             amount.setScrollWheelEnabled(false);amount.setPopupMenuEnabled(false);
+            if(id==Gate)amount.setTooltip(uiText("Ambang buka: lebih tinggi menutup suara pelan; Atur untuk Hold dan Release.","Open threshold: higher blocks quiet sound; Settings for hold and release."));
             if(id==Denoise)amount.setTooltip(uiText("Campuran RNNoise. 100% untuk hasil model penuh. Matikan untuk nyanyian.","RNNoise mix. 100% uses the full model output. Turn off for singing."));
         }
     }
@@ -114,7 +116,7 @@ struct FilterList final : Component {
             r.editor.onClick=[this,id]{edit(id);};
             r.up.onClick=[this,id]{shift(id,-1);};
             r.down.onClick=[this,id]{shift(id,1);};
-            r.grip.move=[this,id](int pixels){shift(id,juce::roundToInt(pixels/48.f));};
+            r.grip.move=[this,id](int pixels){shift(id,juce::roundToInt(pixels/56.f));};
             r.erase.onClick=[this,id]{remove(id);};
         }
     }
@@ -127,7 +129,7 @@ struct FilterList final : Component {
         changed();
     }
     void resized()override{
-        for(int n=0;n<cfg.count;++n)rows[cfg.order[n]].setBounds(0,n*48,getWidth(),48);
+        for(int n=0;n<cfg.count;++n)rows[cfg.order[n]].setBounds(0,n*56,getWidth(),56);
     }
     void refresh(const Session& s,const Rack& rack) {
         for(auto& r:rows) {
@@ -138,19 +140,19 @@ struct FilterList final : Component {
                 r.refresh(cfg,s.labels[i].isNotEmpty()?s.labels[i]:i<Builtins?String(filterLabel(i)):s.saved[i-Builtins].name,loaded);
             }
         }
-        setSize(getWidth(),std::max(48,cfg.count*48));resized();repaint();
+        setSize(getWidth(),std::max(56,cfg.count*56));resized();repaint();
     }
     void paintOverChildren(Graphics& g)override{
         for(int n=0;n<cfg.count;++n)if(int delta=rows[cfg.order[n]].grip.offset){
             int dest=std::clamp(n+delta,0,cfg.count-1);
-            int y=std::clamp((dest+(delta>0?1:0))*48,1,getHeight()-1);
+            int y=std::clamp((dest+(delta>0?1:0))*56,1,getHeight()-1);
             g.setColour(colour::ink);g.fillRect(0,y-1,getWidth(),2);
         }
     }
     void paint(Graphics& g)override{
         if(!cfg.count)title(g,getLocalBounds(),uiText("Belum ada filter. Pilih Tambah filter.","No filters. Select + Filter."));
         for(int i=1;i<cfg.count;++i){
-            g.setColour(colour::line.withAlpha(.17f));g.drawHorizontalLine(i*48,0.f,float(getWidth()));
+            g.setColour(colour::line.withAlpha(.17f));g.drawHorizontalLine(i*56,0.f,float(getWidth()));
         }
     }
 };
