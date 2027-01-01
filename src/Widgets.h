@@ -5,13 +5,13 @@
 
 namespace xm {
 namespace colour {
-inline Colour base{0xff0b1020},rail{0xff171e34},field{0xff25304b},ink{0xfff5f7ff},muted{0xffbbc6df},
-    line{0xff889e9b},amber{0xffeec479},red{0xffff8585},accent{0xff9dbaff},cyan{0xff7bdceb},violet{0xffa0b9e4};
+inline Colour base{0xff0d0e11},rail{0xff191b20},field{0xff26292f},ink{0xfff7f8fa},muted{0xffc2c6ce},
+    line{0xff9196a1},amber{0xffeec479},red{0xffff8585},accent{0xffa8d9fc},cyan{0xff7bdceb},violet{0xffa0b9e4};
 inline void palette(bool light){
-    base=Colour(light?0xffedf2ff:0xff0b1020);rail=Colour(light?0xffffffff:0xff171e34);
-    field=Colour(light?0xffffffff:0xff25304b);ink=Colour(light?0xff121c36:0xfff5f7ff);
-    muted=Colour(light?0xff425374:0xffbbc6df);line=Colour(light?0xff708985:0xff889e9b);
-    accent=Colour(light?0xff224fac:0xff9dbaff);cyan=Colour(light?0xff12667c:0xff7bdceb);violet=Colour(light?0xff465f93:0xffa0b9e4);
+    base=Colour(light?0xfff2f3f5:0xff0d0e11);rail=Colour(light?0xffffffff:0xff191b20);
+    field=Colour(light?0xffffffff:0xff26292f);ink=Colour(light?0xff17191c:0xfff7f8fa);
+    muted=Colour(light?0xff49515e:0xffc2c6ce);line=Colour(light?0xff708985:0xff9196a1);
+    accent=Colour(light?0xff224fac:0xffa8d9fc);cyan=Colour(light?0xff12667c:0xff7bdceb);violet=Colour(light?0xff465f93:0xffa0b9e4);
     amber=Colour(light?0xff924905:0xffeec479);red=Colour(light?0xffb42024:0xffff8585);
 }
 }
@@ -22,10 +22,10 @@ inline Font font(float size=15.f,bool bold=false){return Font(FontOptions("Segoe
 inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool focus=false){
     if(r.isEmpty())return;
     radius=std::min(radius,r.getHeight()*.5f);
-    g.setGradientFill(ColourGradient(body.interpolatedWith(colour::ink,.045f),r.getX(),r.getY(),body,r.getRight(),r.getBottom(),false));
+    g.setGradientFill(ColourGradient(body.interpolatedWith(colour::ink,radius>=24?.075f:.025f),r.getX(),r.getY(),body,r.getRight(),r.getBottom(),false));
     g.fillRoundedRectangle(r,radius);
-    g.setGradientFill(ColourGradient(colour::line.withAlpha(.48f),r.getX(),r.getY(),
-                                      colour::line.withAlpha(.21f),r.getX(),r.getBottom(),false));
+    g.setGradientFill(ColourGradient(colour::ink.withAlpha(radius>=24?.32f:.12f),r.getX(),r.getY(),
+                                      colour::ink.withAlpha(.055f),r.getX(),r.getBottom(),false));
     if(focus)g.setColour(colour::accent);
     g.drawRoundedRectangle(r,radius,focus?2.f:1.f);
 }
@@ -81,7 +81,7 @@ struct Theme final : LookAndFeel_V4 {
         setColour(TextEditor::highlightedTextColourId,ink);
         setColour(ResizableWindow::backgroundColourId,rail);
         setColour(DocumentWindow::textColourId,ink);
-        setColour(ScrollBar::thumbColourId,line);
+        setColour(ScrollBar::thumbColourId,muted.withAlpha(.29f));
         setColour(Label::textColourId,ink);
         setColour(TextButton::buttonColourId,field);
         setColour(TextButton::buttonOnColourId,ink);
@@ -106,8 +106,8 @@ struct Theme final : LookAndFeel_V4 {
         setColour(ToggleButton::tickDisabledColourId,line);
         setColour(TextEditor::focusedOutlineColourId,ink);
     }
-    Font getTextButtonFont(TextButton&,int) override{return font(14.8f,true);}
-    Font getComboBoxFont(ComboBox&) override{return font(15);}
+    Font getTextButtonFont(TextButton&,int) override{return font(15.5f,true);}
+    Font getComboBoxFont(ComboBox&) override{return font(16);}
     void drawComboBox(Graphics& g,int w,int h,bool down,int,int,int,int,ComboBox& box)override{
         using namespace colour;
         glass(g,box.getLocalBounds().toFloat().reduced(1),down?field.interpolatedWith(ink,.09f):field,13,box.hasKeyboardFocus(true));
@@ -144,7 +144,7 @@ struct Theme final : LookAndFeel_V4 {
         if(b.getButtonText()==uiText("Pengaturan","Settings")||b.getButtonText()==uiText("Urungkan","Undo")||b.getButtonText()=="+ Filter"){
             int i=b.getButtonText()==uiText("Pengaturan","Settings")?3:b.getButtonText()==uiText("Urungkan","Undo")?4:5;
             glyphs.paint(g,i,13,b.getHeight()*.5f,b.isEnabled()?.9f:.34f);
-            g.setColour(colour::ink.withAlpha(b.isEnabled()?.96f:.4f));g.setFont(font(13,true));
+            g.setColour(colour::ink.withAlpha(b.isEnabled()?.96f:.4f));g.setFont(font(14,true));
             g.drawFittedText(i==5?String("Filter"):b.getButtonText(),25,0,b.getWidth()-28,b.getHeight(),Justification::centred,1);
             return;
         }
@@ -187,10 +187,10 @@ struct Theme final : LookAndFeel_V4 {
     void drawLinearSlider(Graphics& g,int x,int y,int w,int h,float pos,float,float,Slider::SliderStyle,Slider& s)override{
         using namespace colour;
         float cy=y+h*.5f;
-        g.setColour(line.withAlpha(.46f));g.fillRoundedRectangle(float(x),cy-1.5f,float(w),3,1.5f);
-        g.setColour(accent.withAlpha(s.isEnabled()?.85f:.24f));g.fillRoundedRectangle(float(x),cy-1.5f,std::max(0.f,pos-x),3,1.5f);
+        g.setColour(line.withAlpha(.46f));g.fillRoundedRectangle(float(x),cy-2.5f,float(w),5,2.5f);
+        g.setColour(accent.withAlpha(s.isEnabled()?.85f:.24f));g.fillRoundedRectangle(float(x),cy-2.5f,std::max(0.f,pos-x),5,2.5f);
         if(s.hasKeyboardFocus(true)||s.isMouseOverOrDragging()){g.setColour(accent.withAlpha(.2f));g.fillEllipse(pos-9,cy-9,18,18);}
-        g.setColour(s.isEnabled()?accent:line);g.fillEllipse(pos-5,cy-5,10,10);
+        g.setColour(s.isEnabled()?accent:line);g.fillEllipse(pos-7,cy-7,14,14);
         if(s.hasKeyboardFocus(true)){g.setColour(ink);g.drawEllipse(pos-8,cy-8,16,16,2);}
     }
 };

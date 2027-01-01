@@ -657,7 +657,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         const int preset=left.presets.getSelectedId();
         auto tint=preset==0?accent:preset%2?cyan:violet;
         g.setGradientFill(ColourGradient(tint.withAlpha(.13f),0.f,0.f,tint.withAlpha(0.f),float(getWidth())*.78f,float(getHeight()),true));
-        g.fillRect(0,0,split(),meters.getY());
+        g.fillRect(0,0,getWidth(),meters.getY());
         title(g,{16,0,135,54},"XandMe EQ",21,true);
         const bool active=audio.io&&audio.io->isPlaying();
         const int islandWidth=bypass.getRight()-148+4;
@@ -668,21 +668,21 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             (preset?left.presets.getText():uiText("Kustom","Custom"))+(active?"  /  ON":"  /  OFF"),15,true);
         glass(g,bandCard.toFloat(),rail,26);
         title(g,{chainCard.getX()+8,chainCard.getY(),std::max(0,bass.getX()-chainCard.getX()-12),48},
-            String(uiText("Filter","Filters"))+"  /  "+String(cfg.count),17,true);
+            String(uiText("Filter","Filters"))+"  /  "+String(cfg.count),20,true);
     }
     void resized()override{
-        const int w=getWidth(),h=getHeight(),x=split()+12,r=w-16,width=r-x;
-        const int top=54,bottom=h-60,available=bottom-top,statusY=bottom-29;
+        const int w=getWidth(),h=getHeight(),x=split()+20,r=w-20,width=r-x;
+        const int top=64,bottom=h-60,available=bottom-top,statusY=bottom-29;
         meters.setBounds(0,bottom,w,60);
         start.setBounds(w/2-82,bottom+6,164,48);
-        sidebar.setBounds(8,top,split()-8,available>=724?available:Left::visibleHeight(available));
+        sidebar.setBounds(14,top,split()-14,available>=724?available:Left::visibleHeight(available));
         left.setSize(sidebar.getWidth()-(sidebar.getHeight()<724?10:0),724);
         auto head=Rectangle<int>(12,3,w-24,48);
         mode.setBounds(head.removeFromRight(48));
         for(auto* b:{&help,&more,&undo})b->setBounds(head.removeFromRight(w<930?86:100).reduced(2,0));
         bypass.setBounds(std::min(wantsAudio?408:368,undo.getX()-98),3,88,48);
         status.setBounds(x,statusY,width,26);
-        const int rows=std::max(1,(available-135-std::max(105,int(available*.41)))/48);
+        const int rows=std::max(1,(available-135-std::max(105,int(available*.32)))/48);
         const int graphH=available-135-rows*48;
         plot.setBounds(x,top,width,graphH);
         bandCard={x,plot.getBottom()+4,width,52};
