@@ -77,6 +77,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         plot.change=[this]{selectBand();adjust();};
         list.remember=[this]{remember();};list.changed=[this]{refresh();adjust();};list.adjust=[this]{adjust();};
         list.remove=[this](int id){removeFilter(id);};list.edit=[this](int id){
+            if(id==Gate||id==VoicePitch){filterSettings(id);return;}
+            if(id<Builtins)return;
             auto& s=audio.rack.slots[id-Builtins];
             if(s.fx)s.show();else choosePlugin(false,id);
         };
@@ -290,6 +292,40 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             case 'Y':undoLast(true);return true;
             default:return false;
         }
+    }
+    void filterSettings(int id){
+        if(id!=Gate&&id!=VoicePitch)return;
+        if(cfg.index(id)<0)return;
+        const bool gate=id==Gate;
+        auto* box=new AlertWindow(gate?uiText("Noise Gate | Pengaturan","Noise Gate | Settings"):uiText("Voice Changer | Pitch","Voice Changer | Pitch"),
+            gate?uiText("Ambang buka: suara lebih keras membuka gate. Ambang tutup otomatis sekitar 3,7 dB lebih rendah. Hold menahan gate, Release memperhalus penutupan. Untuk menaikkan suara setelah gate, gunakan Gain. Ukur noise sebelum menaikkan ambang.","Open threshold: louder audio opens the gate. Close threshold is automatically about 3.7 dB lower. Hold keeps the gate open; release smooths closing. Use Gain after the gate to increase output. Measure ambient noise first."):
+                 uiText("Ubah nada mikrofon secara lokal. Nilai negatif lebih rendah, positif lebih tinggi; 0 = suara asli. Ini bukan RVC atau pemilihan karakter AI.","Shift microphone pitch locally. Negative is lower, positive is higher; 0 = original. This is not RVC or an AI character model."),MessageBoxIconType::NoIcon);
+        box->addTextEditor("amount",String(cfg.value[id],1),gate?uiText("Ambang buka (dB)","Open threshold (dB)"):uiText("Nada (-12 sampai +12 semitone)","Pitch (-12 to +12 semitones)"));
+        if(gate){
+            box->addTextEditor("hold",String(cfg.gateHold,0),uiText("Hold (0–500 ms)","Hold (0–500 ms)"));
+            box->addTextEditor("release",String(cfg.gateRelease,0),uiText("Release (10–800 ms)","Release (10–800 ms)"));
+        }
+        StringArray states;states.add(uiText("Nonaktif","Disabled"));states.add(uiText("Aktif","Enabled"));
+        box->addComboBox("active",states,uiText("Status filter","Filter status"));
+        box->getComboBoxComponent("active")->setSelectedItemIndex(cfg.enabled[id]?1:0,dontSendNotification);
+        box->addButton(uiText("Terapkan","Apply"),1,KeyPress(KeyPress::returnKey));
+        box->addButton(uiText("Batal","Cancel"),0,KeyPress(KeyPress::escapeKey));
+        box->enterModalState(true,ModalCallbackFunction::create([p=self(),box,id,gate](int ok){
+            if(!p||!ok||p->cfg.index(id)<0)return;
+            auto read=[box](const String& key,float lo,float hi,float& dest){
+                auto s=box->getTextEditorContents(key).trim();
+                if(s.isEmpty()||s.length()>16||!s.containsOnly("0123456789.-+"))return false;
+                const char* start=s.toRawUTF8();char* end=nullptr;float value=std::strtof(start,&end);
+                if(end==start||*end||!within(value,lo,hi))return false;dest=value;return true;
+            };
+            Config next=p->cfg;auto range=ranges[id];
+            if(!read("amount",range.lo,range.hi,next.value[id])||
+                (gate&&(!read("hold",0,500,next.gateHold)||!read("release",10,800,next.gateRelease)))){
+                p->say(uiText("Nilai filter tidak valid. Buka pengaturan dan periksa batas angka.","Invalid filter value. Reopen settings and check the numeric limits."),true);return;
+            }
+            next.enabled[id]=box->getComboBoxComponent("active")->getSelectedItemIndex()==1;
+            p->remember();p->cfg=next;p->refresh();p->adjust();
+        }),true);
     }
     void renameFilter(int id){
         auto* box=new AlertWindow(uiText("Ubah nama","Rename"),uiText("Kosongkan untuk memakai nama asli.","Leave blank to restore the original name."),MessageBoxIconType::NoIcon);
@@ -682,8 +718,8 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         for(auto* b:{&help,&more,&undo})b->setBounds(head.removeFromRight(w<930?86:100).reduced(2,0));
         bypass.setBounds(std::min(wantsAudio?408:368,undo.getX()-98),3,88,48);
         status.setBounds(x,statusY,width,26);
-        const int rows=std::max(1,(available-135-std::max(105,int(available*.32)))/48);
-        const int graphH=available-135-rows*48;
+        const int rows=std::max(1,(available-135-std::max(105,int(available*.32)))/56);
+        const int graphH=available-135-rows*56;
         plot.setBounds(x,top,width,graphH);
         bandCard={x,plot.getBottom()+4,width,52};
         auto knobs=bandCard.reduced(10,2);
@@ -691,11 +727,11 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         const int third=knobs.getWidth()/3;
         hz.setBounds(knobs.removeFromLeft(third));db.setBounds(knobs.removeFromLeft(third));q.setBounds(knobs);
         const int y=bandCard.getBottom()+2;
-        chainCard={x,y,width,48+rows*48};
+        chainCard={x,y,width,48+rows*56};
         vst.setBounds(r-86,y,86,48);add.setBounds(r-176,y,86,48);obs.setBounds(r-280,y,100,48);
         bass.setBounds(r-388,y,104,48);
-        filters.setBounds(x,y+48,width,rows*48);
-        list.setSize(std::max(1,width-12),std::max(48,cfg.count*48));
+        filters.setBounds(x,y+48,width,rows*56);
+        list.setSize(std::max(1,width-12),std::max(56,cfg.count*56));
     }
 };
 }
