@@ -42,7 +42,7 @@ inline int visualCheck(File path) {
             if(ui.plot.getBottom()>=ui.bandCard.getY()||ui.bandCard.getBottom()>ui.chainCard.getY()||
                !ui.chainCard.contains(ui.filters.getBounds())||ui.filters.getY()<=ui.bandCard.getBottom())return 82;
         }
-        if(ui.left.monitor.getBottom()>ui.sidebar.getHeight()||ui.left.volume.getBottom()>ui.sidebar.getHeight())return 72;
+        if(ui.left.monitor.getHeight()<48||ui.left.volume.getHeight()<48||ui.left.volume.getBottom()>ui.left.getHeight())return 72;
         for(int n=0;n<ui.left.getNumChildComponents();++n){
             auto* c=ui.left.getChildComponent(n);
             if(c->getY()<ui.sidebar.getHeight()&&c->getBottom()>ui.sidebar.getHeight())return 73;

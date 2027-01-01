@@ -50,7 +50,7 @@ struct Row final : Component {
         up.setTooltip(uiText("Naikkan","Move up"));down.setTooltip(uiText("Turunkan","Move down"));erase.setTooltip(uiText("Hapus filter","Remove filter"));
     }
     void resized()override{
-        auto r=getLocalBounds().reduced(2,3);
+        auto r=getLocalBounds().reduced(2,0);
         grip.setBounds(r.removeFromLeft(20));
         erase.setBounds(r.removeFromRight(48));
         down.setBounds(r.removeFromRight(48));
@@ -163,7 +163,7 @@ struct Left final : Component {
     Slider volume;
     static int visibleHeight(int available){
         // End a short sidebar between controls. The rest is reachable by scrolling.
-        for(int edge:{526,459,420,359,318,259})if(available>=edge)return edge;
+        for(int edge:{724,606,554,474,420,342,290,238,158})if(available>=edge)return edge;
         return available;
     }
     Left() {
@@ -183,37 +183,28 @@ struct Left final : Component {
         int order=1;
         for(Component* c:std::array<Component*,12>{&mic,&presets,&phones,&monitor,&volume,&rec,&a,&b,&output,&route,&load,&save})
             c->setExplicitFocusOrder(order++);
-        setSize(224,526);
+        setSize(224,724);
     }
     void paint(Graphics& g) override{
-        g.fillAll(colour::base);
-        // All existing controls retain their coordinates; group them into
-        // individual device, monitor, A/B, output and preset cards.
-        for(auto tile:std::array<Rectangle<int>,5>{
-            Rectangle<int>{2,0,getWidth()-4,128},
-            Rectangle<int>{2,131,getWidth()-4,127},
-            Rectangle<int>{2,261,getWidth()-4,97},
-            Rectangle<int>{2,361,getWidth()-4,97},
-            Rectangle<int>{2,461,getWidth()-4,65}})
-            glass(g,tile.toFloat(),colour::rail,11.f);
-        auto label=[&](int y,String s){int icon=y==6?7:y==135?6:y==68?8:-1;
+        glass(g,getLocalBounds().toFloat().reduced(1),colour::rail,26);
+        auto label=[&](int y,String s){int icon=y==6?7:y==164?6:y==84?8:-1;
             if(icon>=0)if(auto* theme=dynamic_cast<Theme*>(&getLookAndFeel()))theme->glyphs.paint(g,icon,21,float(y+11),.85f);
             int x=icon>=0?36:12;title(g,{x,y,getWidth()-x-8,22},s,14,true,colour::muted);};
-        label(6,uiText("Mikrofon","Microphone"));label(68,uiText("Preset suara","Voice preset"));label(135,uiText("Dengar suara sendiri","Monitor your voice"));
-        label(262,uiText("Bandingkan suara","Compare audio"));label(363,uiText("Keluaran virtual","Virtual output"));label(465,uiText("Berkas preset","Preset files"));
-        title(g,{12,229,58,22},"Volume",14,false,colour::muted);
+        label(6,uiText("Mikrofon","Microphone"));label(84,uiText("Preset suara","Voice preset"));label(164,uiText("Dengar suara sendiri","Monitor your voice"));
+        label(346,uiText("Bandingkan suara","Compare audio"));label(478,uiText("Keluaran virtual","Virtual output"));label(610,uiText("Berkas preset","Preset files"));
+        title(g,{12,310,58,22},"Volume",14,false,colour::muted);
 
     }
     void resized()override{
         int x=12,w=getWidth()-24;
-        auto full=[&](Component& c,int y){c.setBounds(x,y,w,30);};
+        auto full=[&](Component& c,int y){c.setBounds(x,y,w,48);};
         auto pair=[&](Component& l,Component& r,int y){
-            int half=(w-8)/2;l.setBounds(x,y,half,29);r.setBounds(x+half+8,y,half,29);
+            int half=(w-8)/2;l.setBounds(x,y,half,48);r.setBounds(x+half+8,y,half,48);
         };
-        full(mic,30);full(presets,92);
-        full(phones,159);monitor.setBounds(x,192,w-72,30);source.setBounds(x+w-68,192,68,30);volume.setBounds(x+52,226,w-52,28);
-        full(rec,286);pair(a,b,324);
-        full(output,387);full(route,422);pair(load,save,489);
+        full(mic,30);full(presets,108);
+        full(phones,188);monitor.setBounds(x,240,w-72,48);source.setBounds(x+w-68,240,68,48);volume.setBounds(x+52,292,w-52,48);
+        full(rec,370);pair(a,b,422);
+        full(output,502);full(route,554);pair(load,save,634);
     }
 };
 }

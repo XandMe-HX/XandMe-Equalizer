@@ -269,6 +269,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     void publish(){pending=audio.io&&!audio.commands.push(cfg);}
     void adjust(){repaint(0,0,getWidth(),54);left.presets.setSelectedId(0,dontSendNotification);plot.rebuild();publish();}
     void refresh(){
+        repaint(0,0,getWidth(),54);
         bass.setEnabled(cfg.active(Eq));
         undo.setEnabled(!history.empty());bypass.setToggleState(cfg.bypass,dontSendNotification);
         for(auto* s:{&hz,&db,&q})s->setEnabled(cfg.active(Eq));
@@ -519,7 +520,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         m.addSubMenu("Bahasa / Language",language);
         m.addItem(8,uiText("Ikuti tema Windows","Follow Windows theme"),true,session.followSystem);
         PopupMenu speed;
-        speed.addItem(9,"Premium",true,session.motion==0);speed.addItem(10,uiText("Seimbang","Balanced"),true,session.motion==1);speed.addItem(11,uiText("Hemat","Performance"),true,session.motion==2);
+        speed.addItem(9,uiText("Penuh","Full"),true,session.motion==0);speed.addItem(10,uiText("Seimbang","Balanced"),true,session.motion==1);speed.addItem(11,uiText("Hemat","Performance"),true,session.motion==2);
         m.addSubMenu(uiText("Animasi dan meter","Motion and meters"),speed);
         m.addItem(12,uiText("Ulangi   Ctrl+Y","Redo   Ctrl+Y"),!redoStack.empty());
         m.addItem(13,String(uiText("Cari filter   Ctrl+","Find filter   Ctrl+"))+String::charToString(juce_wchar(session.findKey)));
@@ -610,7 +611,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(!preview){
             if(animation>=0&&!isShowing()){animation=-1;plot.reveal=1;}
             if(animation>=0){
-                const float t=std::clamp(float((now-animation)/190.),0.f,1.f);
+                const float t=std::clamp(float((now-animation)/320.),0.f,1.f);
                 plot.reveal=1.f-(1.f-t)*(1.f-t);if(t>=1)animation=-1;
                 if(audio.visible.load())plot.repaint();
             }
@@ -667,15 +668,15 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             (preset?left.presets.getText():uiText("Kustom","Custom"))+(active?"  /  ON":"  /  OFF"),15,true);
         glass(g,bandCard.toFloat(),rail,26);
         title(g,{chainCard.getX()+8,chainCard.getY(),std::max(0,bass.getX()-chainCard.getX()-12),48},
-            uiText("Filter","Filters")+"  ·  "+String(cfg.count),17,true);
+            String(uiText("Filter","Filters"))+"  /  "+String(cfg.count),17,true);
     }
     void resized()override{
         const int w=getWidth(),h=getHeight(),x=split()+12,r=w-16,width=r-x;
         const int top=54,bottom=h-60,available=bottom-top,statusY=bottom-29;
         meters.setBounds(0,bottom,w,60);
         start.setBounds(w/2-82,bottom+6,164,48);
-        sidebar.setBounds(8,top,split()-8,available>=526?available:Left::visibleHeight(available));
-        left.setSize(sidebar.getWidth()-(sidebar.getHeight()<526?10:0),526);
+        sidebar.setBounds(8,top,split()-8,available>=724?available:Left::visibleHeight(available));
+        left.setSize(sidebar.getWidth()-(sidebar.getHeight()<724?10:0),724);
         auto head=Rectangle<int>(12,3,w-24,48);
         mode.setBounds(head.removeFromRight(48));
         for(auto* b:{&help,&more,&bypass,&undo})b->setBounds(head.removeFromRight(w<930?86:100).reduced(2,0));
