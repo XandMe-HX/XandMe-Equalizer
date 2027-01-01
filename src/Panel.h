@@ -295,15 +295,51 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             default:return false;
         }
     }
+    Component::SafePointer<VoiceStudio> voicePage;
     void openVoiceStudio(){
+        if(voicePage)return;
         const bool present=cfg.index(VoicePitch)>=0;
         auto choice=std::make_shared<VoiceStudio>(present?cfg.value[VoicePitch]:0.f,present&&cfg.enabled[VoicePitch]);
-        auto* box=new AlertWindow("Voice Changer",uiText("Pilih karakter nada atau geser pengatur. Efek pitch lokal, bukan model RVC.","Select a pitch character or adjust the slider. Local pitch effect, not an RVC model."),MessageBoxIconType::NoIcon);
-        box->addCustomComponent(choice.get());
-        box->addButton(uiText("Terapkan","Apply"),1,KeyPress(KeyPress::returnKey));
-        box->addButton(uiText("Batal","Cancel"),0,KeyPress(KeyPress::escapeKey));
-        box->enterModalState(true,ModalCallbackFunction::create([p=self(),choice](int ok){
-            if(!p||!ok)return;
+        voicePage=choice.get();
+        addAndMakeVisible(*choice);
+        choice->setBounds(getLocalBounds());
+        const bool listening=audio.listen.enabled.load();
+        auto endPreview=[p=self(),listening]{
+            if(!p)return;
+            p->audio.auditionPitch=Stream::noAudition;
+            if(!listening)p->audio.listen.enabled=false;
+        };
+        choice->stop.onClick=[endPreview,v=choice.get()]{
+            endPreview();
+            v->endTest();
+            v->hint.setText(uiText("Tes selesai.","Test ended."),dontSendNotification);
+        };
+        choice->hint.setText(uiText("Gunakan headphone. A dan B hanya menguji nada pada mic aktif.","Use headphones. A and B audition pitch only on an active mic."),dontSendNotification);
+        choice->audition=[p=self(),v=choice.get(),endPreview](float amount){
+            if(!p)return;
+            if(!p->audio.io || !p->audio.io->isPlaying() || p->audio.clip.state>=Clip::PlayA){
+                endPreview();
+                v->endTest();
+                v->hint.setText(uiText("Kembali, pilih mic dan mulai audio. Tunggu rekaman selesai diputar.","Go back, select a mic and start audio. Wait for playback to finish."),dontSendNotification);
+                return;
+            }
+            if(!p->monitorReady()){
+                endPreview();
+                v->endTest();
+                v->hint.setText(p->status.getText(),dontSendNotification);
+                return;
+            }
+            p->audio.auditionPitch=amount;
+            p->audio.listen.enabled=true;
+            v->hint.setText(uiText("Tes headphone · ","Headphone test · ")+String(amount,1)+" st",dontSendNotification);
+        };
+        choice->enterModalState(true,ModalCallbackFunction::create([p=self(),choice,endPreview](int ok){
+            endPreview();
+            if(!p)return;
+            p->removeChildComponent(choice.get());
+            p->voicePage=nullptr;
+            p->voiceButton.grabKeyboardFocus();
+            if(!ok)return;
             Config next=p->cfg;
             if(next.index(VoicePitch)<0){
                 if(!choice->active.getToggleState())return;
@@ -316,7 +352,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             next.enabled[VoicePitch]=choice->active.getToggleState();
             p->remember();p->cfg=next;p->refresh();p->adjust();
             p->say(next.enabled[VoicePitch]?uiText("Voice Changer diterapkan. Aktifkan Dengar melalui headphone untuk tes.","Voice Changer applied. Use headphone monitoring to test."):uiText("Voice Changer nonaktif","Voice Changer disabled"));
-        }),true);
+        }),false);
     }
     void filterSettings(int id){
         if(id==VoicePitch){openVoiceStudio();return;}
@@ -685,6 +721,10 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             const int period=animation>=0?16:scanning||(audio.io&&audio.visible.load())?(session.motion==0?33:session.motion==1?50:100):320;
             if(period!=getTimerInterval())startTimer(period);
         }
+        if(voicePage && voicePage->stop.isEnabled() && (!audio.listen.enabled || audio.listen.error || !audio.io)){
+            voicePage->stop.onClick();
+            voicePage->hint.setText(uiText("Tes berhenti. Periksa mic dan headphone.","Test stopped. Check microphone and headphones."),dontSendNotification);
+        }
         if(now-lastCheck>=2000||listChanged){
             lastCheck=now;
             bool lost=wantsAudio&&(!audio.io||audio.bad.load()||!audio.io->isPlaying()||audio.blocks.load()==checkpoint);
@@ -738,6 +778,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             String(uiText("Filter","Filters"))+"  /  "+String(cfg.count),20,true);
     }
     void resized()override{
+        if(voicePage)voicePage->setBounds(getLocalBounds());
         const int w=getWidth(),h=getHeight(),x=split()+20,r=w-20,width=r-x;
         const int top=64,bottom=h-60,available=bottom-top,statusY=bottom-29;
         meters.setBounds(0,bottom,w,60);

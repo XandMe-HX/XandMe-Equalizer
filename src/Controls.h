@@ -164,31 +164,76 @@ struct VoiceStudio final : Component {
     const std::array<float,5> pitches{0,-2,-5,3,6};
     Slider pitch;
     ToggleButton active{uiText("Aktifkan Voice Changer","Enable Voice Changer")};
+    TextButton original{uiText("A · Asli","A · Original")}, processed{uiText("B · Nada","B · Pitch")};
+    TextButton stop{uiText("Akhiri tes","End test")}, apply{uiText("Terapkan","Apply")}, cancel{uiText("Batal","Cancel")};
+    Label hint;
+    std::function<void(float)> audition;
     VoiceStudio(float value,bool enabled){
+        setName("Voice Changer Studio");
+        setFocusContainerType(FocusContainerType::keyboardFocusContainer);
+        for(auto* button : {&original,&processed,&stop,&apply,&cancel})addAndMakeVisible(*button);
+        original.setTooltip(uiText("Dengar mic asli melalui headphone","Listen to the raw mic through headphones"));
+        processed.setTooltip(uiText("Dengar hanya efek nada. Keluaran virtual tetap sama.","Hear the pitch effect alone. Virtual output stays unchanged."));
+        original.onClick=[this]{compare(true);};
+        processed.onClick=[this]{compare(false);};
+        stop.setEnabled(false);
+        apply.onClick=[this]{exitModalState(1);};
+        cancel.onClick=[this]{exitModalState(0);};
+        addAndMakeVisible(hint);
+        hint.setFont(font(15));
+        hint.setColour(Label::textColourId,colour::muted);
         const std::array<String,5> names{uiText("Asli","Original"),uiText("Hangat","Warm"),uiText("Dalam","Deep"),uiText("Cerah","Bright"),uiText("Tinggi","High")};
         for(size_t i=0;i<cards.size();++i){
             auto& b=cards[i];b.setButtonText(names[i]);b.setTitle(names[i]+String(" ")+String(pitches[i],0)+" st");
-            b.setTooltip(String(pitches[i],0)+" st");
-            addAndMakeVisible(b);b.onClick=[this,i]{pitch.setValue(pitches[i],sendNotificationSync);active.setToggleState(pitches[i]!=0,dontSendNotification);};
+            b.setTooltip(names[i]+" · "+String(pitches[i],0)+" st");
+            addAndMakeVisible(b);b.onClick=[this,i]{pitch.setValue(pitches[i],dontSendNotification);active.setToggleState(pitches[i]!=0,dontSendNotification);sync();};
         }
         addAndMakeVisible(pitch);addAndMakeVisible(active);
         setup(pitch,uiText("Nada","Pitch"),-12,12,.5," st");
         pitch.setValue(value,dontSendNotification);
         pitch.setDoubleClickReturnValue(true,0);
-        pitch.onValueChange=[this]{sync();};
+        pitch.onValueChange=[this]{
+            active.setToggleState(pitch.getValue()!=0,dontSendNotification);
+            sync();
+        };
+        active.onClick=[this]{sync();};
         active.setToggleState(enabled,dontSendNotification);
-        setSize(460,206);sync();
+        setSize(760,420);sync();
+    }
+    bool keyPressed(const KeyPress& key) override{
+        if(key == KeyPress::escapeKey){exitModalState(0);return true;}
+        return false;
+    }
+    void compare(bool raw){
+        original.setToggleState(raw,dontSendNotification);
+        processed.setToggleState(!raw,dontSendNotification);
+        stop.setEnabled(true);
+        sync();
+    }
+    void endTest(){
+        original.setToggleState(false,dontSendNotification);
+        processed.setToggleState(false,dontSendNotification);
+        stop.setEnabled(false);
+    }
+    Rectangle<int> page() const{
+        return getLocalBounds().withSizeKeepingCentre(std::min(800,getWidth()-32),410);
     }
     void sync(){
         for(size_t i=0;i<cards.size();++i)cards[i].setToggleState(std::abs(float(pitch.getValue())-pitches[i])<.01f,dontSendNotification);
+        if(audition && stop.isEnabled())
+            audition(processed.getToggleState() && active.getToggleState() ? float(pitch.getValue()) : 0.f);
         repaint();
     }
     Rectangle<int> tile(int i)const{
-        auto r=getLocalBounds().reduced(4,3);const int width=r.getWidth()/5;
+        auto r=page().reduced(24,0).withTrimmedTop(62);const int width=r.getWidth()/5;
         return {r.getX()+i*width,r.getY(),width-5,106};
     }
     void paint(Graphics& g)override{
         using namespace colour;
+        g.fillAll(base);
+        auto area=page();
+        glass(g,area.toFloat(),rail,26);
+        title(g,area.reduced(24,0).removeFromTop(60),"Voice Changer Studio",22,true,ink);
         for(int i=0;i<5;++i){
             auto r=tile(i).toFloat();glass(g,r,field,17,cards[i].getToggleState());
             auto art=r.reduced(8).withTrimmedBottom(39);
@@ -199,11 +244,22 @@ struct VoiceStudio final : Component {
                 if(j==0)wave.startNewSubPath(x,y);else wave.lineTo(x,y);}
             g.setColour(ink.withAlpha(.75f));g.strokePath(wave,PathStrokeType(2.f));
         }
-        title(g,{6,108,getWidth()-12,24},uiText("Nada mikrofon (semitone)","Microphone pitch (semitones)"),15,true,muted);
+        title(g,{area.getX()+24,area.getY()+174,240,24},uiText("Nada mikrofon (semitone)","Microphone pitch (semitones)"),15,true,muted);
     }
     void resized()override{
         for(int i=0;i<5;++i)cards[i].setBounds(tile(i).withTrimmedTop(61).reduced(5,4));
-        pitch.setBounds(6,132,getWidth()-12,38);active.setBounds(6,173,getWidth()-12,30);
+        auto inner=page().reduced(24,0);
+        active.setBounds(inner.getRight()-240,inner.getY()+8,240,44);
+        inner.removeFromTop(198);
+        pitch.setBounds(inner.removeFromTop(44));
+        auto row=inner.removeFromTop(50);
+        original.setBounds(row.removeFromLeft(148).reduced(2,1));
+        processed.setBounds(row.removeFromLeft(148).reduced(2,1));
+        stop.setBounds(row.removeFromLeft(148).reduced(2,1));
+        hint.setBounds(inner.removeFromTop(46));
+        apply.setBounds(inner.removeFromRight(148).removeFromTop(48));
+        inner.removeFromRight(8);
+        cancel.setBounds(inner.removeFromRight(120).removeFromTop(48));
     }
 };
 struct Left final : Component {

@@ -119,6 +119,10 @@ struct Stream final : AudioIODeviceCallback {
     BridgeSender bridge;
     Clip clip;
     Listener listen{clip};
+    // Only the capture callback touches the audition delay line.
+    static constexpr float noAudition = 100.f;
+    std::atomic<float> auditionPitch{noAudition};
+    VoiceChanger auditionVoice;
     Pipe<Config,16> commands;
     Pipe<Block,24> scope;
     Config cfg;
@@ -210,7 +214,16 @@ struct Stream final : AudioIODeviceCallback {
         dsp->run(cfg,result,[this](int slot,Block& b){rack.run(slot,b);});
         bridge.publish(result);
         clip.capture(raw,result);
-        if(listen.enabled.load()&&clip.state<Clip::PlayA)listen.fifo.push(listen.rawMonitor.load()?raw:result);
+        const auto audition = auditionPitch.load();
+        if(listen.enabled.load() && clip.state < Clip::PlayA && audition != noAudition){
+            Block previewBlock = raw;
+            auditionVoice.process(previewBlock, audition);
+            listen.fifo.push(previewBlock);
+        }else{
+            auditionVoice.reset();
+            if(listen.enabled.load() && clip.state < Clip::PlayA)
+                listen.fifo.push(listen.rawMonitor.load() ? raw : result);
+        }
         if(visible.load(std::memory_order_relaxed)){
             scope.push(result);
             float a=0,b=0;

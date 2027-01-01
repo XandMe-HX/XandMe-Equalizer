@@ -35,6 +35,13 @@ inline int visualCheck(File path) {
     }
     VoiceStudio voices(0,false);
     voices.cards[2].onClick();if(voices.pitch.getValue()!=-5||!voices.active.getToggleState())return 86;
+    float auditionValue=0;
+    voices.audition=[&](float value){auditionValue=value;};
+    voices.processed.onClick();
+    if(auditionValue!=-5)return 88;
+    voices.original.onClick();
+    if(auditionValue!=0)return 89;
+    voices.endTest();
     voices.cards[0].onClick();if(voices.pitch.getValue()!=0||voices.active.getToggleState())return 87;
     auto p=std::make_unique<Panel>(true);
     auto& ui=*p;
