@@ -5,20 +5,20 @@
 
 namespace xm {
 namespace colour {
-inline Colour base{0xff100910},rail{0xff301c29},field{0xff462837},ink{0xfffffafb},muted{0xffefd9df},
-    line{0xffcfacb8},amber{0xffeec479},red{0xffff8585},accent{0xfffffcfb},cyan{0xffffac99},violet{0xfff8a6c8};
+inline Colour base{0xff080d1b},rail{0xff172442},field{0xff26385e},ink{0xfff7faff},muted{0xffd4def5},
+    line{0xffa6bbeb},amber{0xffeec479},red{0xffff8585},accent{0xffc8dcff},cyan{0xff9de1ff},violet{0xffd6bdff};
 inline void palette(bool light){
-    base=Colour(light?0xfffff5f2:0xff100910);rail=Colour(light?0xfffffafa:0xff301c29);
-    field=Colour(light?0xfffffafa:0xff462837);ink=Colour(light?0xff321722:0xfffffafb);
-    muted=Colour(light?0xff693848:0xffefd9df);line=Colour(light?0xff986372:0xffcfacb8);
-    accent=Colour(light?0xff51182d:0xfffffcfb);cyan=Colour(light?0xff943959:0xffffac99);violet=Colour(light?0xff783d66:0xfff8a6c8);
+    base=Colour(light?0xfff3f6ff:0xff080d1b);rail=Colour(light?0xfffefeff:0xff172442);
+    field=Colour(light?0xffedf2ff:0xff26385e);ink=Colour(light?0xff17233e:0xfff7faff);
+    muted=Colour(light?0xff405475:0xffd4def5);line=Colour(light?0xff677eaf:0xffa6bbeb);
+    accent=Colour(light?0xff284c9c:0xffc8dcff);cyan=Colour(light?0xff18668c:0xff9de1ff);violet=Colour(light?0xff684ba8:0xffd6bdff);
     amber=Colour(light?0xff924905:0xffeec479);red=Colour(light?0xffb42024:0xffff8585);
 }
 }
 inline Image logo(){int size=0;const auto* ptr=logoBytes(size);return ptr?ImageCache::getFromMemory(ptr,size):Image{};}
 inline Image trayLogo(){int size=0;const auto* ptr=trayBytes(size);return ptr?ImageCache::getFromMemory(ptr,size):Image{};}
 inline Image headerMark(){return logo().getClippedImage({0,64,256,128});}
-inline Font font(float size=15.f,bool bold=false){return Font(FontOptions("Segoe UI",size,bold?Font::bold:Font::plain));}
+inline Font font(float size=16.f,bool bold=false){return Font(FontOptions("Segoe UI",size,bold?Font::bold:Font::plain));}
 inline void glass(Graphics& g,Rectangle<float> r,Colour body,float radius,bool focus=false){
     if(r.isEmpty())return;
     radius=std::min(radius,r.getHeight()*.5f);
@@ -106,8 +106,8 @@ struct Theme final : LookAndFeel_V4 {
         setColour(ToggleButton::tickDisabledColourId,line);
         setColour(TextEditor::focusedOutlineColourId,ink);
     }
-    Font getTextButtonFont(TextButton&,int) override{return font(15.5f,true);}
-    Font getComboBoxFont(ComboBox&) override{return font(16);}
+    Font getTextButtonFont(TextButton&,int) override{return font(16.5f,true);}
+    Font getComboBoxFont(ComboBox&) override{return font(17);}
     void drawComboBox(Graphics& g,int w,int h,bool down,int,int,int,int,ComboBox& box)override{
         using namespace colour;
         glass(g,box.getLocalBounds().toFloat().reduced(1),down?field.interpolatedWith(ink,.09f):field,21,box.hasKeyboardFocus(true));
@@ -187,11 +187,16 @@ struct Theme final : LookAndFeel_V4 {
     void drawLinearSlider(Graphics& g,int x,int y,int w,int h,float pos,float,float,Slider::SliderStyle,Slider& s)override{
         using namespace colour;
         float cy=y+h*.5f;
-        g.setColour(line.withAlpha(.46f));g.fillRoundedRectangle(float(x),cy-2.5f,float(w),5,2.5f);
-        g.setColour(accent.withAlpha(s.isEnabled()?.85f:.24f));g.fillRoundedRectangle(float(x),cy-2.5f,std::max(0.f,pos-x),5,2.5f);
-        if(s.hasKeyboardFocus(true)||s.isMouseOverOrDragging()){g.setColour(accent.withAlpha(.2f));g.fillEllipse(pos-9,cy-9,18,18);}
-        g.setColour(s.isEnabled()?accent:line);g.fillEllipse(pos-7,cy-7,14,14);
-        if(s.hasKeyboardFocus(true)){g.setColour(ink);g.drawEllipse(pos-8,cy-8,16,16,2);}
+        const float knob=juce::jlimit(float(x),float(x+w),pos);
+        const float alpha=s.isEnabled()?1.f:.34f;
+        g.setColour(line.withAlpha(.48f));g.fillRoundedRectangle(float(x),cy-3.5f,float(w),7,3.5f);
+        g.setColour(accent.withAlpha(.82f*alpha));g.fillRoundedRectangle(float(x),cy-3.5f,std::max(0.f,knob-x),7,3.5f);
+        if(s.hasKeyboardFocus(true)||s.isMouseOverOrDragging()){g.setColour(accent.withAlpha(.18f));g.fillEllipse(knob-11,cy-11,22,22);}
+        g.setColour(Colours::black.withAlpha(.25f*alpha));g.fillEllipse(knob-8,cy-6,16,16);
+        g.setGradientFill(ColourGradient((s.isEnabled()?accent:line).brighter(.25f),knob,cy-8,(s.isEnabled()?accent:line).darker(.20f),knob,cy+8,false));
+        g.fillEllipse(knob-8,cy-8,16,16);
+        g.setColour(ink.withAlpha(.28f*alpha));g.drawEllipse(knob-8,cy-8,16,16,1);
+        if(s.hasKeyboardFocus(true)){g.setColour(ink);g.drawEllipse(knob-10,cy-10,20,20,2);}
     }
 };
 inline void title(Graphics& g,Rectangle<int> r,const String& text,float size=15,bool strong=false,
