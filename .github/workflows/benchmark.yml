@@ -21,7 +21,7 @@ jobs:
           foreach($simd in 'ON','OFF'){
             cmake -S . -B "core-$simd" -A x64 -DXM_DESKTOP=OFF "-DXM_SIMD=$simd"
             if($LASTEXITCODE){throw "configure $simd"}
-            cmake --build "core-$simd" --config Release --target core_tests --parallel 3
+            cmake --build "core-$simd" --config Release --parallel 3
             if($LASTEXITCODE){throw "build $simd"}
             ctest --test-dir "core-$simd" -C Release -V
             if($LASTEXITCODE){throw "unit $simd"}
