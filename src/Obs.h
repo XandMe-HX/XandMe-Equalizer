@@ -62,7 +62,10 @@ struct ObsPreset {
             if(kind=="gain_filter")put(TrimGain,number("db",0),"Gain");
             else if(kind=="limiter_filter"){put(Limit,number("threshold",-6),"Limiter");cfg.limitRelease=std::clamp(number("release_time",60),5.f,500.f);}
             else if(kind=="noise_gate_filter"){
+                if(cfg.index(Gate)>=0){skipped.add(uiText("Gate kedua","Second gate"));continue;}
                 put(Gate,number("open_threshold",-26),"Noise gate");
+                cfg.gateHysteresis=std::clamp(cfg.value[Gate]-number("close_threshold",-32),0.f,70.f);
+                cfg.gateAttack=std::clamp(number("attack_time",25),1.f,1000.f);
                 cfg.gateHold=std::clamp(number("hold_time",200),0.f,500.f);
                 cfg.gateRelease=std::clamp(number("release_time",150),10.f,800.f);
             }else if(kind=="expander_filter"){

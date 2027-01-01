@@ -298,10 +298,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         if(cfg.index(id)<0)return;
         const bool gate=id==Gate;
         auto* box=new AlertWindow(gate?uiText("Noise Gate | Pengaturan","Noise Gate | Settings"):uiText("Voice Changer | Pitch","Voice Changer | Pitch"),
-            gate?uiText("Ambang buka: suara lebih keras membuka gate. Ambang tutup otomatis sekitar 3,7 dB lebih rendah. Hold menahan gate, Release memperhalus penutupan. Untuk menaikkan suara setelah gate, gunakan Gain. Ukur noise sebelum menaikkan ambang.","Open threshold: louder audio opens the gate. Close threshold is automatically about 3.7 dB lower. Hold keeps the gate open; release smooths closing. Use Gain after the gate to increase output. Measure ambient noise first."):
+            gate?uiText("Ambang buka: suara lebih keras membuka gate. Ambang tutup tidak boleh lebih tinggi dari ambang buka. Attack mengatur kecepatan buka, Hold menahan gate, Release memperhalus penutupan. Untuk menaikkan suara setelah gate, gunakan Gain. Ukur noise sebelum menaikkan ambang.","Open threshold: louder audio opens the gate. Close threshold must not exceed open threshold. Attack controls opening speed; hold keeps it open; release smooths closing. Use Gain after the gate to increase output. Measure ambient noise first."):
                  uiText("Ubah nada mikrofon secara lokal. Nilai negatif lebih rendah, positif lebih tinggi; 0 = suara asli. Ini bukan RVC atau pemilihan karakter AI.","Shift microphone pitch locally. Negative is lower, positive is higher; 0 = original. This is not RVC or an AI character model."),MessageBoxIconType::NoIcon);
         box->addTextEditor("amount",String(cfg.value[id],1),gate?uiText("Ambang buka (dB)","Open threshold (dB)"):uiText("Nada (-12 sampai +12 semitone)","Pitch (-12 to +12 semitones)"));
         if(gate){
+            box->addTextEditor("close",String(std::max(-95.f,cfg.value[Gate]-cfg.gateHysteresis),1),uiText("Ambang tutup (dB)","Close threshold (dB)"));
+            box->addTextEditor("attack",String(cfg.gateAttack,1),uiText("Attack (1–1000 ms)","Attack (1–1000 ms)"));
             box->addTextEditor("hold",String(cfg.gateHold,0),uiText("Hold (0–500 ms)","Hold (0–500 ms)"));
             box->addTextEditor("release",String(cfg.gateRelease,0),uiText("Release (10–800 ms)","Release (10–800 ms)"));
         }
@@ -318,11 +320,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
                 const char* start=s.toRawUTF8();char* end=nullptr;float value=std::strtof(start,&end);
                 if(end==start||*end||!within(value,lo,hi))return false;dest=value;return true;
             };
-            Config next=p->cfg;auto range=ranges[id];
+            Config next=p->cfg;auto range=ranges[id];float close=0;
             if(!read("amount",range.lo,range.hi,next.value[id])||
-                (gate&&(!read("hold",0,500,next.gateHold)||!read("release",10,800,next.gateRelease)))){
+                (gate&&(!read("close",-95,next.value[Gate],close)||next.value[Gate]-close>70||!read("attack",1,1000,next.gateAttack)||!read("hold",0,500,next.gateHold)||!read("release",10,800,next.gateRelease)))){
                 p->say(uiText("Nilai filter tidak valid. Buka pengaturan dan periksa batas angka.","Invalid filter value. Reopen settings and check the numeric limits."),true);return;
             }
+            if(gate)next.gateHysteresis=next.value[Gate]-close;
             next.enabled[id]=box->getComboBoxComponent("active")->getSelectedItemIndex()==1;
             p->remember();p->cfg=next;p->refresh();p->adjust();
         }),true);

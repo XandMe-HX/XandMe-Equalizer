@@ -33,6 +33,7 @@ struct Config {
     bool bypass=false;
     float ratio=3,attack=5,release=130;
     float gateHold=120,gateRelease=110,limitRelease=70,expandRatio=2,echoDelay=145,echoFeedback=20;
+    float gateHysteresis=3.741733f,gateAttack=4.743f;
     Config() {
         constexpr float freq[]={32,64,125,250,500,1000,2000,4000,8000,16000};
         for (int i=0;i<10;++i) bands[i]={freq[i],0,1.1f};
@@ -87,7 +88,7 @@ inline Config preset(int p) {
 inline bool within(float v,float lo,float hi) { return v>=lo && v<=hi; }
 inline bool valid(const Config& c) {
     if(c.count<0 || c.count>Max || !within(c.attack,1,100)||!within(c.release,20,1000)||!within(c.ratio,1,12)) return false;
-    if(!within(c.gateHold,0,500)||!within(c.gateRelease,10,800)||!within(c.limitRelease,5,500)
+    if(!within(c.gateHysteresis,0,70)||!within(c.gateAttack,1,1000)||!within(c.gateHold,0,500)||!within(c.gateRelease,10,800)||!within(c.limitRelease,5,500)
        ||!within(c.expandRatio,1,8)||!within(c.echoDelay,40,350)||!within(c.echoFeedback,0,65))return false;
     std::array<bool,Max> seen{};
     for(int n=0;n<c.count;++n) {
@@ -243,13 +244,14 @@ public:
                     break;
                 }
                 case Gate: {
-                    float cut=linear(v),closeRate=1-std::exp(-4.6f/(48*c.gateRelease));
+                    float cut=linear(v),closeCut=linear(std::max(-95.f,v-c.gateHysteresis)),closeRate=1-std::exp(-4.6f/(48*c.gateRelease));
+                    float openRate=1-std::exp(-4.6f/(48*c.gateAttack));
                     for(auto& x:b) {
                         thresholdEnv=std::max(std::abs(x),thresholdEnv*.9994f);
-                        bool pass=thresholdEnv>cut*(open>.5f?.65f:1.f);
+                        bool pass=thresholdEnv>(open>.5f?closeCut:cut);
                         if(pass)gateRemaining=int(c.gateHold*48);
                         else if(gateRemaining>0){--gateRemaining;pass=true;}
-                        open+=((pass?1.f:0.f)-open)*(pass?.02f:closeRate);
+                        open+=((pass?1.f:0.f)-open)*(pass?openRate:closeRate);
                         x*=open;
                     }
                     break;

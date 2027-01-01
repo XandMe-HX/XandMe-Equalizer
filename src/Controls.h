@@ -111,6 +111,7 @@ struct FilterList final : Component {
             r.amount.onDragStart=[this]{remember();};
             r.amount.onValueChange=[this,id]{
                 auto& s=rows[id].amount;if(!s.isMouseButtonDown())remember();
+                if(id==Gate){const float close=std::max(-95.f,cfg.value[id]-cfg.gateHysteresis);cfg.gateHysteresis=std::clamp(float(s.getValue())-close,0.f,70.f);}
                 cfg.value[id]=float(s.getValue());adjust();
             };
             r.editor.onClick=[this,id]{edit(id);};
