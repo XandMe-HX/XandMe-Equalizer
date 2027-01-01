@@ -10,6 +10,15 @@ inline int visualCheck(File path) {
        ||microphoneName("Stereo Mix (Realtek)")||microphoneName("CABLE Output (Microphone)")
        ||microphoneName("Desktop Audio")||microphoneName("Microphone Loopback")||microphoneName("Speakers"))return 63;
     if(!obsChecks())return 64;
+    // Isolated gate regression: quiet input stays closed; mid-level remains open only after speech.
+    {
+        Config gate;gate.count=1;gate.order[0]=Gate;gate.enabled.fill(false);gate.enabled[Gate]=true;
+        gate.value[Gate]=-36;gate.gateHysteresis=6;gate.gateAttack=25;gate.gateHold=80;gate.gateRelease=100;
+        if(!valid(gate))return 83;
+        Engine engine;Block signal{};auto feed=[&](float v,int frames){for(int i=0;i<frames;++i){signal.fill(v);engine.run(gate,signal);}return std::abs(signal.back());};
+        if(feed(.005f,30)>.0001f||feed(.01f,30)>.0001f||feed(.05f,30)<.045f||feed(.01f,30)<.009f||feed(.005f,70)>.0001f)return 84;
+        gate.gateAttack=0;if(valid(gate))return 85;
+    }
     if(!path.createDirectory().wasOk())return 32;
     {
         englishUI=true;
@@ -32,7 +41,7 @@ inline int visualCheck(File path) {
         const float scale=percent/100.f;
         ui.setSize(int(w/scale),int(h/scale)-80); // reserve logical space for the taskbar and title
         if(ui.start.getBounds().getCentreX()!=ui.getWidth()/2||ui.start.getY()<ui.meters.getY()||ui.filters.getBottom()>ui.status.getY()||ui.meters.getY()<ui.status.getBottom()
-            ||ui.plot.getBottom()>ui.db.getY()||ui.plot.getWidth()<400||ui.filters.getHeight()%48!=0||ui.filters.getHeight()<48
+            ||ui.plot.getBottom()>ui.db.getY()||ui.plot.getWidth()<400||ui.filters.getHeight()%56!=0||ui.filters.getHeight()<56
             ||ui.undo.getX()<334||ui.hz.getWidth()<110||ui.obs.getX()<ui.chainCard.getX()+8
             ||ui.plot.getX()<=ui.sidebar.getRight()||ui.chainCard.getX()<=ui.sidebar.getRight()
             ||ui.sidebar.getRight()>ui.getWidth()||ui.status.getX()<=ui.sidebar.getRight()
