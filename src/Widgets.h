@@ -371,17 +371,17 @@ struct Meters final : Component {
         if(pet)cat(g,32.f,29.f);
         auto bar=[&](int x,int len,float value,String name){
             float db=decibels(value);
-            title(g,{x,6,84,20},name,14,true);
-            title(g,{x+len-80,6,80,20},(db<=-90?String("-inf"):String(db,1))+" dB",14,false,muted,Justification::centredRight);
+            title(g,{x,4,108,22},name,16,true);
+            title(g,{x+len-90,4,90,22},(db<=-90?String("-inf"):String(db,1))+" dB",15,true,muted,Justification::centredRight);
             for(int i=0;i<60;++i){
                 g.setColour(i>=db+60?line.withAlpha(.3f):i>=57?red:i>=48?amber:ink);
-                g.fillRoundedRectangle(x+i*len/60.f,32.f,len/60.f-1.f,8.f,1.f);
+                g.fillRoundedRectangle(x+i*len/60.f,29.f,len/60.f-1.f,11.f,2.f);
             }
         };
         bar(offset,span-offset,in,uiText("Masuk","Input"));
         bar(mid+112,span-32,out,uiText("Keluar","Output"));
-        title(g,{mid+112,40,span-32,17},info,12,false,muted,Justification::centredRight);
-        title(g,{offset,40,span-offset,17},"XandMe EQ   /   0.11.0",12,false,muted);
+        title(g,{mid+112,40,span-32,17},info,13,false,muted,Justification::centredRight);
+        title(g,{offset,40,span-offset,17},uiText("Level mikrofon fisik","Physical microphone level"),13,false,muted);
     }
 };
 }

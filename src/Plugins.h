@@ -12,7 +12,7 @@ using namespace juce;
 inline bool englishUI=false;
 inline const char* uiText(const char* id,const char* en) noexcept {return englishUI?en:id;}
 inline const char* filterLabel(int id){
-    static constexpr const char* names[]={"High-pass","50 Hz hum","De-click","RNNoise","Reduce echo tail","Noise gate","Equalizer","Compressor","AGC","Limiter","Gain","Expander","Echo","Notch","Opto","Vocal lift","Pitch shift"};
+    static constexpr const char* names[]={"High-pass","50 Hz hum","De-click","RNNoise","Reduce echo tail","Noise gate","Equalizer","Compressor","AGC","Limiter","Gain","Expander","Echo","Notch","Opto","Vocal lift","Voice Changer"};
     static_assert(std::size(names)==Builtins);
     return englishUI?names[id]:ranges[id].name;
 }

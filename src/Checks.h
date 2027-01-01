@@ -33,6 +33,9 @@ inline int visualCheck(File path) {
         if(!english->createComponentSnapshot(english->getLocalBounds()).isValid())return 80;
         englishUI=false;
     }
+    VoiceStudio voices(0,false);
+    voices.cards[2].onClick();if(voices.pitch.getValue()!=-5||!voices.active.getToggleState())return 86;
+    voices.cards[0].onClick();if(voices.pitch.getValue()!=0||voices.active.getToggleState())return 87;
     auto p=std::make_unique<Panel>(true);
     auto& ui=*p;
     for(bool light:{true,false})for(int w:{1366,1920})for(int percent:{100,125,150}){
@@ -46,7 +49,7 @@ inline int visualCheck(File path) {
             ||ui.plot.getX()<=ui.sidebar.getRight()||ui.chainCard.getX()<=ui.sidebar.getRight()
             ||ui.sidebar.getRight()>ui.getWidth()||ui.status.getX()<=ui.sidebar.getRight()
             ||ui.obs.getRight()>ui.add.getX()||ui.mode.getRight()>ui.getWidth()||ui.plot.getHeight()<105)return 33;
-        if(!ui.bandCard.contains(ui.hz.getBounds())||ui.bass.getHeight()<48)return 81;
+        if(!ui.bandCard.contains(ui.hz.getBounds())||ui.bass.getHeight()<48||ui.voiceButton.getHeight()<48||ui.voiceButton.getRight()>ui.bass.getX()||ui.voiceButton.getX()<ui.chainCard.getX())return 81;
         {
             if(ui.plot.getBottom()>=ui.bandCard.getY()||ui.bandCard.getBottom()>ui.chainCard.getY()||
                !ui.chainCard.contains(ui.filters.getBounds())||ui.filters.getY()<=ui.bandCard.getBottom())return 82;

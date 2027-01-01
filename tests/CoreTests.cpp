@@ -94,13 +94,17 @@ int main(int argc,char** argv) try {
     c=Config{}; c.order[1]=c.order[0]; check(!valid(c),"duplicate filter rejected");
     c=Config{}; c.bands[3].q=0; check(!valid(c),"invalid Q rejected");
     c=Config{}; c.value[Gate]=std::numeric_limits<float>::infinity();check(!valid(c),"invalid threshold rejected");
-    for (int i=0;i<11;++i) check(valid(preset(i)),"factory preset");
+    for (int i=0;i<12;++i) check(valid(preset(i)),"factory preset");
     check(!preset(4).active(Gate)&&preset(4).value[TrimGain]>=6&&preset(4).value[Denoise]<20,"quiet speech path");
     check(!preset(5).active(Gate)&&preset(5).value[Click]==100,"keyboard preset");
     for(int i:{4,5,8,9,10}){
         auto vocal=preset(i);
         check(!vocal.active(Denoise)&&!vocal.active(Gate)&&!vocal.active(Click)&&!vocal.active(Expander)&&vocal.order[vocal.count-1]==Limit,"natural path");
     }
+    const auto closeVoice=preset(11);
+    check(closeVoice.active(Denoise)&&closeVoice.active(Gate)&&closeVoice.active(TrimGain)&&closeVoice.active(Limit)&&!closeVoice.active(RoomEcho)&&closeVoice.order[closeVoice.count-1]==Limit,"close voice preset");
+    check(speechMakeupTarget(.06f,.02f,.95f,4)>1.5f&&speechMakeupTarget(.06f,.02f,.95f,4)<1.6f,"speech recovery cap");
+    check(speechMakeupTarget(.06f,.02f,.2f,6)==1&&speechMakeupTarget(.001f,.0001f,.95f,6)==1&&speechMakeupTarget(.05f,.06f,.95f,6)==1&&speechMakeupTarget(.06f,.02f,.95f,0)==1,"no makeup for noise silence or already loud speech");
     check(response(alone(Notch),3200)<-30,"manual feedback notch");
     check(response(alone(Optical),1000,.7f)<-5,"opto level");
     check(response(alone(Upward),1000,.01f)>3,"quiet sustain");

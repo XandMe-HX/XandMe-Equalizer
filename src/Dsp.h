@@ -19,9 +19,9 @@ inline constexpr Range ranges[Builtins]={
     {"Reduksi ekor gema","%",0,85,1,35}, {"Noise gate","dB",-75,-20,1,-52},
     {"Equalizer","dB",-15,15,.5,0}, {"Kompresor","dB",-45,0,.5,-18},
     {"AGC","dB",-35,-10,.5,-20}, {"Limiter","dB",-12,0,.5,-1},
-    {"Gain","dB",-18,18,.5,0},{"Expander","dB",-75,-20,1,-56},{"Echo","%",0,40,1,12},
+    {"Gain","dB",-18,24,.5,0},{"Expander","dB",-75,-20,1,-56},{"Echo","%",0,40,1,12},
     {"Anti-ngiing","Hz",100,12000,1,3200},{"Opto","dB",-42,0,.5,-18},
-    {"Angkat vokal","dB",0,12,.5,4},{"Ubah nada","st",-12,12,.5,0}
+    {"Angkat vokal","dB",0,12,.5,4},{"Voice Changer","st",-12,12,.5,0}
 };
 struct Band { float hz=1000,gain=0,q=1; };
 struct Config {
@@ -34,6 +34,7 @@ struct Config {
     float ratio=3,attack=5,release=130;
     float gateHold=120,gateRelease=110,limitRelease=70,expandRatio=2,echoDelay=145,echoFeedback=20;
     float gateHysteresis=3.741733f,gateAttack=4.743f;
+    float noiseMakeup=0; // optional, speech-conditioned recovery after RNNoise
     Config() {
         constexpr float freq[]={32,64,125,250,500,1000,2000,4000,8000,16000};
         for (int i=0;i<10;++i) bands[i]={freq[i],0,1.1f};
@@ -56,7 +57,7 @@ inline Config preset(int p) {
         {-3,-1,1,-1.5f,-1,0,1,2,1.5f,.5f},{0,0,0,0,0,0,0,0,0,0},
         {-3,-2,0,-1,0,1,2,1,0,0},{-4,-2,-1,-1,0,0,1,1.5f,-2,-3},
         {-4,-3,-1,-2,-1,0,1,1,-1,-1},{-3,-2,0,-1,0,0,1,1,0,-1}};
-    p=std::clamp(p,0,10);
+    p=std::clamp(p,0,11);
     for(int i=0;i<10;++i) c.bands[i].gain=curves[p<8?p:3][i];
     // A partial mix preserves consonants even if RNNoise classifies speech as noise.
     c.enabled[Gate]=false;c.value[Denoise]=32;c.value[Gate]=-65;
@@ -83,12 +84,22 @@ inline Config preset(int p) {
             c.value[Limit]=-2;
         }
     }
+    if(p==11){
+        // Near speech starting point; a single microphone has no directional separation.
+        c.enabled.fill(false);
+        for(auto id:{High,Denoise,Gate,Eq,Comp,TrimGain,Limit})c.enabled[id]=true;
+        c.value[High]=75;c.value[Denoise]=45;c.noiseMakeup=4;
+        c.value[Gate]=-48;c.gateHysteresis=6;c.gateAttack=10;c.gateHold=160;c.gateRelease=160;
+        c.value[Eq]=0;c.bands[6].gain=1.5f;c.bands[7].gain=1.f;
+        c.value[Comp]=-20;c.ratio=2.5f;c.attack=12;c.release=170;
+        c.value[TrimGain]=12;c.value[Limit]=-2;
+    }
     return c;
 }
 inline bool within(float v,float lo,float hi) { return v>=lo && v<=hi; }
 inline bool valid(const Config& c) {
     if(c.count<0 || c.count>Max || !within(c.attack,1,100)||!within(c.release,20,1000)||!within(c.ratio,1,12)) return false;
-    if(!within(c.gateHysteresis,0,70)||!within(c.gateAttack,1,1000)||!within(c.gateHold,0,500)||!within(c.gateRelease,10,800)||!within(c.limitRelease,5,500)
+    if(!within(c.noiseMakeup,0,6)||!within(c.gateHysteresis,0,70)||!within(c.gateAttack,1,1000)||!within(c.gateHold,0,500)||!within(c.gateRelease,10,800)||!within(c.limitRelease,5,500)
        ||!within(c.expandRatio,1,8)||!within(c.echoDelay,40,350)||!within(c.echoFeedback,0,65))return false;
     std::array<bool,Max> seen{};
     for(int n=0;n<c.count;++n) {
@@ -102,6 +113,11 @@ inline bool valid(const Config& c) {
 }
 inline float linear(float db) { return std::pow(10.f,db*.05f); }
 inline float decibels(float x) { return 20.f*std::log10(std::max(x,1.e-6f)); }
+// Recover only measured attenuation in likely speech, never normalize silence or noise.
+inline float speechMakeupTarget(float dry,float mixed,float vad,float maxDb) noexcept {
+    if(!(maxDb>0&&vad>=.72f&&dry>.003f&&mixed>.0015f&&mixed<dry))return 1.f;
+    return std::clamp(dry/mixed,1.f,linear(std::clamp(maxDb,0.f,6.f)));
+}
 inline float sane(float x) {return std::isfinite(x)?std::clamp(x,-16.f,16.f):0.f;}
 struct Biquad {
     double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
@@ -169,7 +185,7 @@ class Engine {
     Block history[2]{},temp{},wet{};
     int pos=0;
     float prev=0,thresholdEnv=0,open=0,compEnv=0,gain=1,tail=0;
-    float smooth=1,lim=1;
+    float smooth=1,lim=1,noiseGain=1;
     bool hasWet=false;
     std::array<float,16800> delayLine{};
     int gateRemaining=0,delayHead=0,delayCount=0;
@@ -177,18 +193,28 @@ class Engine {
     static float rms(const Block& b) {
         float sum=0;for(float x:b)sum+=x*x;return std::sqrt(sum/N);
     }
-    void denoise(Block& b,float mix) {
+    void denoise(Block& b,float mix,float makeup) {
         // This pinned model delays the signal by two frames. Align the dry component.
         if(!hasWet) {
             rnnoise_init(noise.get(),nullptr);
-            history[0].fill(0);history[1].fill(0);hasWet=true;
+            history[0].fill(0);history[1].fill(0);noiseGain=1;hasWet=true;
         }
         for(int i=0;i<N;++i) temp[i]=b[i]*32768;
-        rnnoise_process_frame(noise.get(),wet.data(),temp.data());
+        const float vad=rnnoise_process_frame(noise.get(),wet.data(),temp.data());
+        float dryEnergy=0, mixedEnergy=0;
         for(int i=0;i<N;++i) {
             float dry=history[pos][i];history[pos][i]=b[i];
             b[i]=sane(dry+(wet[i]/32768-dry)*mix);
+            if(makeup>0){dryEnergy+=dry*dry;mixedEnergy+=b[i]*b[i];}
         }
+        if(makeup>0){
+            const float target=speechMakeupTarget(std::sqrt(dryEnergy/N),std::sqrt(mixedEnergy/N),vad,makeup);
+            // Rise smoothly; return to unity within one frame when speech confidence falls.
+            const float end=target>1?noiseGain+(target-noiseGain)*.35f:1.f;
+            const float step=(end-noiseGain)/N;
+            for(float& sample:b){noiseGain+=step;sample=sane(sample*noiseGain);}
+            noiseGain=end;
+        }else noiseGain=1;
         pos=1-pos;
     }
     void soften(Block& b,float mix) {
@@ -235,7 +261,7 @@ public:
                 case High: high.set(High,{v,0,.7071f});high.process(b);break;
                 case Hum: hum.set(Hum,{50,0,v});hum.process(b);break;
                 case Click: soften(b,v*.01f);break;
-                case Denoise: denoise(b,v*.01f);break;
+                case Denoise: denoise(b,v*.01f,c.noiseMakeup);break;
                 case Tail: {
                     // A conservative downward expander for quiet decays, not AEC.
                     float r=rms(b);tail=std::max(r,tail*.957f);

@@ -16,6 +16,7 @@ struct Session {
         XmlElement root("XANDME");
         root.setAttribute("schema",3);
         root.setAttribute("holdMs",cfg.gateHold);root.setAttribute("closeMs",cfg.gateRelease);
+        root.setAttribute("noiseMakeupDb",cfg.noiseMakeup);
         root.setAttribute("gateHysteresis",cfg.gateHysteresis);root.setAttribute("gateAttackMs",cfg.gateAttack);
         root.setAttribute("limitMs",cfg.limitRelease);root.setAttribute("expand",cfg.expandRatio);
         root.setAttribute("delayMs",cfg.echoDelay);root.setAttribute("feedback",cfg.echoFeedback);
@@ -74,6 +75,7 @@ struct Session {
         c.ratio=number(*root,"ratio");c.attack=number(*root,"attack");c.release=number(*root,"release");
         if(!legacy){
             c.gateHold=number(*root,"holdMs");c.gateRelease=number(*root,"closeMs");
+            if(root->hasAttribute("noiseMakeupDb"))c.noiseMakeup=number(*root,"noiseMakeupDb");
             if(root->hasAttribute("gateHysteresis"))c.gateHysteresis=number(*root,"gateHysteresis");
             if(root->hasAttribute("gateAttackMs"))c.gateAttack=number(*root,"gateAttackMs");
             c.limitRelease=number(*root,"limitMs");c.expandRatio=number(*root,"expand");
@@ -119,8 +121,8 @@ inline bool stateChecks(){
     Session a,b; a.cfg=preset(2);a.cfg.bands[5].gain=4.5f;a.mic="private name";
     a.cfg.order[a.cfg.count++]=Builtins;a.saved[0]={"Example","Plugin-test",MemoryBlock("test",4)};
     if(!b.decode(a.encode(false),false)||b.mic.isNotEmpty()||b.cfg.bands[5].gain!=4.5f||b.saved[0].state!=a.saved[0].state)return false;
-    a.monitorKey='L';a.findKey='F';a.labels[Eq]="Studio";a.english=true;a.rawMonitor=true;a.motion=2;a.cfg.echoDelay=220;a.cfg.gateHold=180;a.cfg.gateHysteresis=8;a.cfg.gateAttack=25;a.light=true;
-    if(!b.decode(a.encode(true),true)||b.monitorKey!='L'||b.findKey!='F'||b.labels[Eq]!="Studio"||!b.english||!b.rawMonitor||b.motion!=2||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180||b.cfg.gateHysteresis!=8||b.cfg.gateAttack!=25)return false;
+    a.monitorKey='L';a.findKey='F';a.labels[Eq]="Studio";a.english=true;a.rawMonitor=true;a.motion=2;a.cfg.echoDelay=220;a.cfg.gateHold=180;a.cfg.gateHysteresis=8;a.cfg.gateAttack=25;a.cfg.noiseMakeup=4;a.light=true;
+    if(!b.decode(a.encode(true),true)||b.monitorKey!='L'||b.findKey!='F'||b.labels[Eq]!="Studio"||!b.english||!b.rawMonitor||b.motion!=2||!b.light||b.cfg.echoDelay!=220||b.cfg.gateHold!=180||b.cfg.gateHysteresis!=8||b.cfg.gateAttack!=25||b.cfg.noiseMakeup!=4)return false;
     Session old;
     old.cfg.count=1;old.cfg.order[0]=Builtins;old.saved[0]=a.saved[0];
     auto xml=old.encode(false).replace("schema=\"3\"","schema=\"2\"").replace("id=\"17\"","id=\"13\"");

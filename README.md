@@ -46,6 +46,16 @@ Delapan preset tersedia. **Rekaman** cocok untuk membandingkan suara dengan sedi
 
 Pemetaan parameter hanya pendekatan. Suara dapat berbeda, khususnya saat algoritme dan nilai bawaan berbeda. Untuk mempertahankan **ReaEQ, ReaComp dan ReaXcomp** beserta antarmuka aslinya, pakai filter di **OBS → Mixer → Mic/Aux → Filters → VST 2.x → Open Plug-in Interface**. Gunakan mikrofon fisik langsung di OBS bila hanya membutuhkan rantai OBS. Bila memakai XandMe di depannya, gunakan CABLE Output sebagai satu-satunya sumber mic dan lepas efek yang sudah diterapkan dua kali. Filter OBS hanya memengaruhi audio yang diproses OBS.
 
+## Fokus vokal dekat dan Voice Changer
+
+Pilih preset **Fokus vokal dekat** untuk memulai dengan RNNoise 45%, pemulihan vokal maksimal +4 dB, noise gate buka −48 dB / tutup −54 dB, kompresor moderat, gain +12 dB, dan limiter −2 dB. Filter echo, notch dan peredam impuls yang agresif tidak aktif. Preset lama tidak berubah sampai pengguna memilih preset. Urungkan mengembalikan konfigurasi sebelumnya.
+
+Di baris RNNoise, **Atur** mengatur campuran 0–100% dan pemulihan vokal 0–6 dB. Pemulihan hanya mengejar perbedaan level antara sinyal campuran dan jalur kering yang diselaraskan saat probabilitas ucapan tinggi, dengan gain terbatas. Tidak menormalkan sinyal sunyi. Penguatan tambahan biasa tersedia sampai +24 dB; limiter sebaiknya tetap menjadi filter terakhir.
+
+Tombol **Voice Changer** membuka studio pitch lokal dengan pilihan Asli, Hangat, Dalam, Cerah dan Tinggi, slider ±12 semitone serta sakelar aktif. Kartu adalah ilustrasi, bukan waveform pengukuran. Tidak mengklaim konversi identitas suara RVC. Gunakan monitor headphone untuk membandingkan.
+
+Mikrofon mono tidak dapat membedakan arah suara hanya berdasarkan amplitudo. Noise gate menutup sinyal di bawah ambang ketika tidak berbicara; speaker keras yang masuk secara akustik bersamaan dengan ucapan tidak selalu dapat dipisahkan. Gunakan mic lebih dekat dan arahkan sisi penolakan mikrofon jika perangkatnya mendukung pola directional.
+
 ## Batas teknis
 
 - RNNoise mengurangi derau, terkadang ikut meredam suara pelan. Noise gate memotong sinyal di bawah ambang. Filter 50 Hz hanya menangani satu frekuensi. Peredam klik mendeteksi impuls sempit dan tidak mengenali merek mouse. Pengurangan gema meredam ekor yang lemah, tidak melakukan pembatalan gema berbasis sinyal speaker. Limiter mengukur puncak sampel.

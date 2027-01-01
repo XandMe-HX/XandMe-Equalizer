@@ -19,7 +19,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
     TextButton start{uiText("Mulai audio","Start audio")},mode{uiText("Tema","Theme")},obs{"OBS Studio"};
     Label status;
     Rectangle<int> bandCard, chainCard;
-    TextButton bass{"Bass +3 dB"};
+    TextButton bass{"Bass +3 dB"},voiceButton{uiText("Voice Changer","Voice Changer")};
     double animation=-1,lastCheck=0;
     bool statusError=false;
     TooltipWindow tips{this,550};
@@ -45,7 +45,9 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         for(Component* c:std::array<Component*,17>{&sidebar,&filters,&meters,&band,&hz,&db,&q,&plot,&undo,&bypass,&more,&help,&add,&vst,&status,&left,&list}) {
             if(c!=&left&&c!=&list)addAndMakeVisible(*c);
         }
-        addAndMakeVisible(bass);
+        addAndMakeVisible(bass);addAndMakeVisible(voiceButton);
+        voiceButton.setTooltip(uiText("Buka studio pengubah nada mikrofon","Open microphone pitch studio"));
+        voiceButton.onClick=[this]{openVoiceStudio();};
         bass.onClick=[this]{
             if(!cfg.active(Eq))return;
             remember();
@@ -77,12 +79,12 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         plot.change=[this]{selectBand();adjust();};
         list.remember=[this]{remember();};list.changed=[this]{refresh();adjust();};list.adjust=[this]{adjust();};
         list.remove=[this](int id){removeFilter(id);};list.edit=[this](int id){
-            if(id==Gate||id==VoicePitch){filterSettings(id);return;}
+            if(id==Gate||id==VoicePitch||id==Denoise){filterSettings(id);return;}
             if(id<Builtins)return;
             auto& s=audio.rack.slots[id-Builtins];
             if(s.fx)s.show();else choosePlugin(false,id);
         };
-        status.setFont(font(14));status.setJustificationType(Justification::centredLeft);
+        status.setFont(font(15));status.setJustificationType(Justification::centredLeft);
         left.presets.onChange=[this]{
             int p=left.presets.getSelectedItemIndex();if(p<0)return;
             remember();Config next=preset(p);
@@ -126,10 +128,10 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         motionChanged();setTheme(session.light);
         if(!test&&audio.type){audio.type->addListener(this);listChanged=true;}
         else {left.output.addItem(uiText("Tes lokal","Local test"),1);left.output.setSelectedId(1,dontSendNotification);}
-        if(!restored)cfg=preset(4);
+        if(!restored)cfg=preset(11);
         if(!hasVst()){
             auto current=session.encode(false);
-            for(int i=0;i<11;++i){
+            for(int i=0;i<12;++i){
                 Session item;item.cfg=preset(i);
                 if(item.encode(false)==current){left.presets.setSelectedId(i+1,dontSendNotification);break;}
             }
@@ -293,20 +295,45 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             default:return false;
         }
     }
+    void openVoiceStudio(){
+        const bool present=cfg.index(VoicePitch)>=0;
+        auto choice=std::make_shared<VoiceStudio>(present?cfg.value[VoicePitch]:0.f,present&&cfg.enabled[VoicePitch]);
+        auto* box=new AlertWindow("Voice Changer",uiText("Pilih karakter nada atau geser pengatur. Efek pitch lokal, bukan model RVC.","Select a pitch character or adjust the slider. Local pitch effect, not an RVC model."),MessageBoxIconType::NoIcon);
+        box->addCustomComponent(choice.get());
+        box->addButton(uiText("Terapkan","Apply"),1,KeyPress(KeyPress::returnKey));
+        box->addButton(uiText("Batal","Cancel"),0,KeyPress(KeyPress::escapeKey));
+        box->enterModalState(true,ModalCallbackFunction::create([p=self(),choice](int ok){
+            if(!p||!ok)return;
+            Config next=p->cfg;
+            if(next.index(VoicePitch)<0){
+                if(!choice->active.getToggleState())return;
+                if(next.count>=Max){p->say(uiText("Rantai filter penuh","Filter chain full"),true);return;}
+                const int limit=next.index(Limit),at=limit>=0?limit:next.count;
+                for(int i=next.count;i>at;--i)next.order[i]=next.order[i-1];
+                next.order[at]=VoicePitch;++next.count;
+            }
+            next.value[VoicePitch]=float(choice->pitch.getValue());
+            next.enabled[VoicePitch]=choice->active.getToggleState();
+            p->remember();p->cfg=next;p->refresh();p->adjust();
+            p->say(next.enabled[VoicePitch]?uiText("Voice Changer diterapkan. Aktifkan Dengar melalui headphone untuk tes.","Voice Changer applied. Use headphone monitoring to test."):uiText("Voice Changer nonaktif","Voice Changer disabled"));
+        }),true);
+    }
     void filterSettings(int id){
-        if(id!=Gate&&id!=VoicePitch)return;
+        if(id==VoicePitch){openVoiceStudio();return;}
+        if(id!=Gate&&id!=Denoise)return;
         if(cfg.index(id)<0)return;
         const bool gate=id==Gate;
-        auto* box=new AlertWindow(gate?uiText("Noise Gate | Pengaturan","Noise Gate | Settings"):uiText("Voice Changer | Pitch","Voice Changer | Pitch"),
+        auto* box=new AlertWindow(gate?uiText("Noise Gate | Pengaturan","Noise Gate | Settings"):uiText("RNNoise | Pengaturan","RNNoise | Settings"),
             gate?uiText("Ambang buka: suara lebih keras membuka gate. Ambang tutup tidak boleh lebih tinggi dari ambang buka. Attack mengatur kecepatan buka, Hold menahan gate, Release memperhalus penutupan. Untuk menaikkan suara setelah gate, gunakan Gain. Ukur noise sebelum menaikkan ambang.","Open threshold: louder audio opens the gate. Close threshold must not exceed open threshold. Attack controls opening speed; hold keeps it open; release smooths closing. Use Gain after the gate to increase output. Measure ambient noise first."):
-                 uiText("Ubah nada mikrofon secara lokal. Nilai negatif lebih rendah, positif lebih tinggi; 0 = suara asli. Ini bukan RVC atau pemilihan karakter AI.","Shift microphone pitch locally. Negative is lower, positive is higher; 0 = original. This is not RVC or an AI character model."),MessageBoxIconType::NoIcon);
-        box->addTextEditor("amount",String(cfg.value[id],1),gate?uiText("Ambang buka (dB)","Open threshold (dB)"):uiText("Nada (-12 sampai +12 semitone)","Pitch (-12 to +12 semitones)"));
+                 uiText("Kekuatan tinggi dapat menekan suara pelan. Pemulihan vokal maksimal +6 dB hanya bekerja saat model mendeteksi kemungkinan ucapan tinggi. Ini bukan isolasi arah atau pembatalan gema speaker.","High strength may attenuate quiet speech. Speech recovery up to +6 dB only boosts likely speech. This is not directional isolation or speaker echo cancellation."),MessageBoxIconType::NoIcon);
+        box->addTextEditor("amount",String(cfg.value[id],1),gate?uiText("Ambang buka (dB)","Open threshold (dB)"):uiText("Kekuatan RNNoise (0–100%)","RNNoise strength (0–100%)"));
         if(gate){
             box->addTextEditor("close",String(std::max(-95.f,cfg.value[Gate]-cfg.gateHysteresis),1),uiText("Ambang tutup (dB)","Close threshold (dB)"));
             box->addTextEditor("attack",String(cfg.gateAttack,1),uiText("Attack (1–1000 ms)","Attack (1–1000 ms)"));
             box->addTextEditor("hold",String(cfg.gateHold,0),uiText("Hold (0–500 ms)","Hold (0–500 ms)"));
             box->addTextEditor("release",String(cfg.gateRelease,0),uiText("Release (10–800 ms)","Release (10–800 ms)"));
         }
+        if(id==Denoise)box->addTextEditor("makeup",String(cfg.noiseMakeup,1),uiText("Pemulihan vokal (0–6 dB)","Speech recovery (0–6 dB)"));
         StringArray states;states.add(uiText("Nonaktif","Disabled"));states.add(uiText("Aktif","Enabled"));
         box->addComboBox("active",states,uiText("Status filter","Filter status"));
         box->getComboBoxComponent("active")->setSelectedItemIndex(cfg.enabled[id]?1:0,dontSendNotification);
@@ -322,6 +349,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
             };
             Config next=p->cfg;auto range=ranges[id];float close=0;
             if(!read("amount",range.lo,range.hi,next.value[id])||
+                (id==Denoise&&!read("makeup",0,6,next.noiseMakeup))||
                 (gate&&(!read("close",-95,next.value[Gate],close)||next.value[Gate]-close>70||!read("attack",1,1000,next.gateAttack)||!read("hold",0,500,next.gateHold)||!read("release",10,800,next.gateRelease)))){
                 p->say(uiText("Nilai filter tidak valid. Buka pengaturan dan periksa batas angka.","Invalid filter value. Reopen settings and check the numeric limits."),true);return;
             }
@@ -706,7 +734,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         title(g,island.withTrimmedLeft(32).withTrimmedRight(96),
             (preset?left.presets.getText():uiText("Kustom","Custom"))+(active?"  /  ON":"  /  OFF"),15,true);
         glass(g,bandCard.toFloat(),rail,26);
-        title(g,{chainCard.getX()+8,chainCard.getY(),std::max(0,bass.getX()-chainCard.getX()-12),48},
+        title(g,{chainCard.getX()+8,chainCard.getY(),std::max(0,voiceButton.getX()-chainCard.getX()-12),48},
             String(uiText("Filter","Filters"))+"  /  "+String(cfg.count),20,true);
     }
     void resized()override{
@@ -733,6 +761,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         chainCard={x,y,width,48+rows*56};
         vst.setBounds(r-86,y,86,48);add.setBounds(r-176,y,86,48);obs.setBounds(r-280,y,100,48);
         bass.setBounds(r-388,y,104,48);
+        voiceButton.setBounds(r-524,y,132,48);
         filters.setBounds(x,y+48,width,rows*56);
         list.setSize(std::max(1,width-12),std::max(56,cfg.count*56));
     }

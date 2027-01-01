@@ -57,7 +57,7 @@ struct Row final : Component {
         up.setBounds(r.removeFromRight(48));
         on.setBounds(r.removeFromLeft(std::min(194,r.getWidth()/2)));
         amount.setBounds(r.withSizeKeepingCentre(std::min(360,r.getWidth()),r.getHeight()).reduced(4,0));
-        if(!plugin&&(id==Gate||id==VoicePitch)){auto e=r.removeFromRight(std::min(94,r.getWidth()/3));editor.setBounds(e.reduced(3,5));amount.setBounds(r.reduced(4,0));}else editor.setBounds(r.reduced(6,0));
+        if(!plugin&&(id==Gate||id==VoicePitch||id==Denoise)){auto e=r.removeFromRight(std::min(94,r.getWidth()/3));editor.setBounds(e.reduced(3,5));amount.setBounds(r.reduced(4,0));}else editor.setBounds(r.reduced(6,0));
     }
     void paint(Graphics& g)override{
         g.setColour(colour::field.withAlpha(isMouseOver(true)?.76f:.22f));g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(1,1),14.f);
@@ -81,8 +81,8 @@ struct Row final : Component {
         on.setEnabled(loaded);
         up.setEnabled(c.index(id)>0);down.setEnabled(c.index(id)<c.count-1);
         up.setTitle(uiText("Naikkan ","Move up ")+text);down.setTitle(uiText("Turunkan ","Move down ")+text);erase.setTitle(uiText("Hapus ","Remove ")+text);
-        amount.setVisible(!plugin);editor.setVisible(plugin||id==Gate||id==VoicePitch);
-        editor.setButtonText(id==Gate||id==VoicePitch?uiText("Atur","Settings"):loaded?uiText("Buka editor","Open editor"):uiText("Pilih ulang VST3","Reselect VST3"));
+        amount.setVisible(!plugin);editor.setVisible(plugin||id==Gate||id==VoicePitch||id==Denoise);
+        editor.setButtonText(id==Gate||id==VoicePitch||id==Denoise?uiText("Atur","Settings"):loaded?uiText("Buka editor","Open editor"):uiText("Pilih ulang VST3","Reselect VST3"));
         if(!plugin){
             auto range=ranges[id];
             String label=String(filterLabel(id));
@@ -95,7 +95,8 @@ struct Row final : Component {
             amount.setMouseDragSensitivity(180);
             amount.setScrollWheelEnabled(false);amount.setPopupMenuEnabled(false);
             if(id==Gate)amount.setTooltip(uiText("Ambang buka: lebih tinggi menutup suara pelan; Atur untuk Hold dan Release.","Open threshold: higher blocks quiet sound; Settings for hold and release."));
-            if(id==Denoise)amount.setTooltip(uiText("Campuran RNNoise. 100% untuk hasil model penuh. Matikan untuk nyanyian.","RNNoise mix. 100% uses the full model output. Turn off for singing."));
+            if(id==Denoise)amount.setTooltip(uiText("Campuran RNNoise. Atur untuk pemulihan vokal. Kekuatan tinggi dapat meredam ucapan.","RNNoise mix. Settings adjusts speech recovery. High strength can attenuate speech."));
+            if(id==TrimGain)amount.setTooltip(uiText("Gain keluaran. Gunakan limiter terakhir; penguatan juga menaikkan noise.","Output gain. Keep limiter last; boosting also raises noise."));
         }
     }
 };
@@ -157,6 +158,54 @@ struct FilterList final : Component {
         }
     }
 };
+// Real pitch effects; artwork indicates preset direction, not a measured waveform.
+struct VoiceStudio final : Component {
+    std::array<TextButton,5> cards;
+    const std::array<float,5> pitches{0,-2,-5,3,6};
+    Slider pitch;
+    ToggleButton active{uiText("Aktifkan Voice Changer","Enable Voice Changer")};
+    VoiceStudio(float value,bool enabled){
+        const std::array<String,5> names{uiText("Asli","Original"),uiText("Hangat","Warm"),uiText("Dalam","Deep"),uiText("Cerah","Bright"),uiText("Tinggi","High")};
+        for(size_t i=0;i<cards.size();++i){
+            auto& b=cards[i];b.setButtonText(names[i]);b.setTitle(names[i]+String(" ")+String(pitches[i],0)+" st");
+            b.setTooltip(String(pitches[i],0)+" st");
+            addAndMakeVisible(b);b.onClick=[this,i]{pitch.setValue(pitches[i],sendNotificationSync);active.setToggleState(pitches[i]!=0,dontSendNotification);};
+        }
+        addAndMakeVisible(pitch);addAndMakeVisible(active);
+        setup(pitch,uiText("Nada","Pitch"),-12,12,.5," st");
+        pitch.setValue(value,dontSendNotification);
+        pitch.setDoubleClickReturnValue(true,0);
+        pitch.onValueChange=[this]{sync();};
+        active.setToggleState(enabled,dontSendNotification);
+        setSize(460,206);sync();
+    }
+    void sync(){
+        for(size_t i=0;i<cards.size();++i)cards[i].setToggleState(std::abs(float(pitch.getValue())-pitches[i])<.01f,dontSendNotification);
+        repaint();
+    }
+    Rectangle<int> tile(int i)const{
+        auto r=getLocalBounds().reduced(4,3);const int width=r.getWidth()/5;
+        return {r.getX()+i*width,r.getY(),width-5,106};
+    }
+    void paint(Graphics& g)override{
+        using namespace colour;
+        for(int i=0;i<5;++i){
+            auto r=tile(i).toFloat();glass(g,r,field,17,cards[i].getToggleState());
+            auto art=r.reduced(8).withTrimmedBottom(39);
+            auto hue=cyan.interpolatedWith(violet,i*.25f);
+            g.setGradientFill(ColourGradient(hue.withAlpha(.55f),art.getX(),art.getY(),hue.withAlpha(.12f),art.getRight(),art.getBottom(),false));
+            g.fillRoundedRectangle(art,12);
+            Path wave;for(int j=0;j<=36;++j){float x=art.getX()+art.getWidth()*j/36.f;float y=art.getCentreY()+std::sin(float(j)*(.22f+.07f*i))*(5.f+i);
+                if(j==0)wave.startNewSubPath(x,y);else wave.lineTo(x,y);}
+            g.setColour(ink.withAlpha(.75f));g.strokePath(wave,PathStrokeType(2.f));
+        }
+        title(g,{6,108,getWidth()-12,24},uiText("Nada mikrofon (semitone)","Microphone pitch (semitones)"),15,true,muted);
+    }
+    void resized()override{
+        for(int i=0;i<5;++i)cards[i].setBounds(tile(i).withTrimmedTop(61).reduced(5,4));
+        pitch.setBounds(6,132,getWidth()-12,38);active.setBounds(6,173,getWidth()-12,30);
+    }
+};
 struct Left final : Component {
     ComboBox mic,output,phones,presets;
     TextButton route{uiText("Unduh VB-CABLE","Get VB-CABLE")},load{uiText("Impor","Import")},save{uiText("Ekspor","Export")},
@@ -172,8 +221,9 @@ struct Left final : Component {
     Left() {
         mic.setTitle(uiText("Mikrofon","Microphone"));output.setTitle(uiText("Keluaran virtual","Virtual output"));phones.setTitle(uiText("Headphone monitor","Monitor headphones"));presets.setTitle("Preset");
         mic.setTextWhenNothingSelected(uiText("Pilih mikrofon","Select microphone"));phones.setTextWhenNothingSelected(uiText("Pilih headphone","Select headphones"));
-        presets.addItemList(StringArray{"Discord","Gaming","Streaming",uiText("Rekaman","Recording"),uiText("Suara pelan","Quiet speech"),uiText("Keyboard renyah","Crisp keyboard"),uiText("Redam gema","Reduce echo"),uiText("Echo ringan","Light echo"),uiText("Bernyanyi","Singing"),uiText("Keyboard natural","Natural keyboard"),uiText("Vokal konser","Live vocal")},1);
+        presets.addItemList(StringArray{"Discord","Gaming","Streaming",uiText("Rekaman","Recording"),uiText("Suara pelan","Quiet speech"),uiText("Keyboard renyah","Crisp keyboard"),uiText("Redam gema","Reduce echo"),uiText("Echo ringan","Light echo"),uiText("Bernyanyi","Singing"),uiText("Keyboard natural","Natural keyboard"),uiText("Vokal konser","Live vocal"),uiText("Fokus vokal dekat","Close voice focus")},1);
         presets.setTextWhenNothingSelected(uiText("Kustom","Custom"));
+        presets.setTooltip(uiText("Fokus vokal dekat: RNNoise moderat, pemulihan vokal, gate, compressor dan gain. Preset lama dapat diurungkan.","Close voice focus: moderate RNNoise, speech recovery, gate, compressor and gain. Undo restores previous settings."));
         for(Component* c:std::array<Component*,11>{&mic,&output,&phones,&presets,&route,&load,&save,&rec,&a,&b,&monitor})addAndMakeVisible(*c);
         addAndMakeVisible(volume);addAndMakeVisible(source);
         source.setTooltip(uiText("Ganti suara asli atau hasil filter di headphone. Keluaran virtual tetap diproses.","Switch headphone playback between raw and filtered. Virtual output stays processed."));
