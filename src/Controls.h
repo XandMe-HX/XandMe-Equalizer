@@ -31,7 +31,7 @@ struct Grip final : Component {
     int offset=0;
     void mouseDrag(const MouseEvent& e) override {
         int distance=e.getDistanceFromDragStartY();
-        offset=juce::roundToInt(distance/48.f);if(auto* parent=getParentComponent())parent->repaint();
+        offset=juce::roundToInt(distance/56.f);if(auto* parent=getParentComponent())parent->repaint();
     }
     void mouseUp(const MouseEvent& e) override {offset=0;if(e.mouseWasDraggedSinceMouseDown())move(e.getDistanceFromDragStartY());if(auto* p=getParentComponent())p->repaint();}
 };
