@@ -16,6 +16,7 @@ Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
 [Files]
+Source: "assets\landscapes\*.jpg"; DestDir: "{app}\landscapes"; Flags: ignoreversion
 Source: "dist\XandMe Equalizer.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\LICENSE-Lucide.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\XandMe-OBS.lua"; DestDir: "{app}"; Flags: ignoreversion

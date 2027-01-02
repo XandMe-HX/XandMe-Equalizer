@@ -1,4 +1,5 @@
 #include "Checks.h"
+#include "Workspace.h"
 #include <array>
 #include <cmath>
 #include <utility>
@@ -220,8 +221,7 @@ public:
     Window():DocumentWindow("SONELIS  0.11.0",colour::base,allButtons) {
         setUsingNativeTitleBar(false);setTitleBarHeight(48);setResizable(true,true);setResizeLimits(800,480,4096,2304);
         setIcon(trayLogo());
-        panel=new Panel;
-        setContentOwned(panel,false);
+        auto* workspace=new Workspace; panel=&workspace->engine; setContentOwned(workspace,false);
         panel->setTheme(panel->session.light);
         auto area=Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
         centreWithSize(std::min(1360,area.getWidth()-24),std::min(820,area.getHeight()-44));
