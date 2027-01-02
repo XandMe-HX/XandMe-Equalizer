@@ -1,8 +1,8 @@
 [Setup]
 AppId=XandMeEqualizer
-AppName=XandMe EQ
+AppName=SONELIS
 AppPublisher=XandMe
-UninstallDisplayName=XandMe EQ
+UninstallDisplayName=SONELIS
 UninstallDisplayIcon={app}\XandMe Equalizer.exe
 SetupIconFile=assets\XandMe.ico
 AppVersion=0.11.0-preview
@@ -24,8 +24,8 @@ Source: "tools\rvc\*.py"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
 Source: "tools\rvc\RESOURCE-AND-DIRECTMIC.md"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
 Source: "tools\rvc\RVC.md"; DestDir: "{app}\tools\rvc"; Flags: ignoreversion
 [Icons]
-Name: "{userprograms}\XandMe EQ"; Filename: "{app}\XandMe Equalizer.exe"; WorkingDir: "{app}"; IconFilename: "{app}\XandMe Equalizer.exe"
-Name: "{userdesktop}\XandMe EQ"; Filename: "{app}\XandMe Equalizer.exe"; WorkingDir: "{app}"; IconFilename: "{app}\XandMe Equalizer.exe"
+Name: "{userprograms}\SONELIS"; Filename: "{app}\XandMe Equalizer.exe"; WorkingDir: "{app}"; IconFilename: "{app}\XandMe Equalizer.exe"
+Name: "{userdesktop}\SONELIS"; Filename: "{app}\XandMe Equalizer.exe"; WorkingDir: "{app}"; IconFilename: "{app}\XandMe Equalizer.exe"
 
 [Code]
 // Remove only a legacy link that resolves to this exact installed program.

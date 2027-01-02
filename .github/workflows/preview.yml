@@ -58,7 +58,7 @@ jobs:
           $link.Save()
           $result = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /NORESTART /DIR=$target" -Wait -PassThru
           if ($result.ExitCode -or !(Test-Path "$target\XandMe Equalizer.exe")) { throw 'install failed' }
-          $newLink = Join-Path $desktop 'XandMe EQ.lnk'
+          $newLink = Join-Path $desktop 'SONELIS.lnk'
           if (!(Test-Path $newLink) -or (Test-Path $legacy)) { throw 'shortcut migration failed' }
           if ($shell.CreateShortcut($newLink).TargetPath -ine (Join-Path $target 'XandMe Equalizer.exe')) { throw 'shortcut target mismatch' }
           'preserve' | Set-Content "$target\upgrade-sentinel.txt"
