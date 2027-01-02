@@ -11,7 +11,7 @@ DefaultDirName={localappdata}\Programs\XandMeEqualizer
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 OutputDir=installer
-OutputBaseFilename=XandMe-EQ-0.11.0-Preview
+OutputBaseFilename=SONELIS-0.11.0-Preview
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
@@ -49,6 +49,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then begin
     RemoveLegacyLink(ExpandConstant('{userprograms}\XandMe Equalizer.lnk'), ExpandConstant('{app}\XandMe Equalizer.exe'));
+    RemoveLegacyLink(ExpandConstant('{userprograms}\XandMe EQ.lnk'), ExpandConstant('{app}\XandMe Equalizer.exe'));
     RemoveLegacyLink(ExpandConstant('{userdesktop}\XandMe Equalizer.lnk'), ExpandConstant('{app}\XandMe Equalizer.exe'));
+    RemoveLegacyLink(ExpandConstant('{userdesktop}\XandMe EQ.lnk'), ExpandConstant('{app}\XandMe Equalizer.exe'));
   end;
 end;
