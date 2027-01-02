@@ -765,7 +765,7 @@ struct Panel final : Component,private Timer,private AudioIODeviceType::Listener
         auto tint=preset==0?accent:preset%2?cyan:violet;
         g.setGradientFill(ColourGradient(tint.withAlpha(.13f),0.f,0.f,tint.withAlpha(0.f),float(getWidth())*.78f,float(getHeight()),true));
         g.fillRect(0,0,getWidth(),meters.getY());
-        title(g,{16,0,135,54},"XandMe EQ",21,true);
+        title(g,{16,0,135,54},"SONELIS",21,true);
         const bool active=audio.io&&audio.io->isPlaying();
         const int islandWidth=bypass.getRight()-148+4;
         Rectangle<int> island(148,3,islandWidth,48);
